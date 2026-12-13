@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_FILE = ROOT / "data" / "corpus" / "36_computer_science_definitions_lexicon.txt"
-USER_AGENT = "TinyBrainBot/1.0 (educational; github.com/AsutoshMishra-Engineer/Tiny-Brain)"
+USER_AGENT = "TinyBrainBot/1.0 (educational; github.com/zelivon-labs/Tiny-Brain)"
 
 # Curated list of high-value Computer Science, Systems & Algorithm terms
 TERMS = [

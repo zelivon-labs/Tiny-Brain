@@ -1,6 +1,6 @@
-# Tiny Brain 2.0
+# Tiny Brain
 
-A modular, deterministic-first hybrid language engine and autonomous `6.05M`-parameter decoder-only Transformer built from scratch in PyTorch. Designed to run locally on standard CPUs or behind a lightweight FastAPI + static edge architecture with strict printable-ASCII sanitization and zero external API keys required for core operation.
+Built by **Zelivon Labs** — a modular, deterministic-first hybrid language engine and autonomous `6.05M`-parameter decoder-only Transformer built from scratch in PyTorch. Designed to run locally on standard CPUs or behind a lightweight FastAPI + static edge architecture with strict printable-ASCII sanitization and zero external API keys required for core operation.
 
 ---
 

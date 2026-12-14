@@ -11,7 +11,7 @@ if not exist "venv\Scripts\python.exe" (
 )
 
 echo ========================================================
-echo               TINY BRAIN 2.0 AI SYSTEM
+echo                 TINY BRAIN AI SYSTEM
 echo ========================================================
 echo  [1] Start Web Server and Open Browser UI
 echo  [2] Start Interactive Terminal Chat Shell (CLI)

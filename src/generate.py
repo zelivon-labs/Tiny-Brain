@@ -32,7 +32,7 @@ def print_banner(engine: Engine):
     status = "Online" if engine.model_loaded else "Degraded (Knowledge-Only)"
     
     print(f"\n{CORAL}{BOLD}╔════════════════════════════════════════════════════════════════╗{RESET}")
-    print(f"{CORAL}{BOLD}║           TINY BRAIN 2.0 - AUTONOMOUS AGENT SHELL              ║{RESET}")
+    print(f"{CORAL}{BOLD}║             TINY BRAIN - AUTONOMOUS AGENT SHELL                ║{RESET}")
     print(f"{CORAL}{BOLD}╚════════════════════════════════════════════════════════════════╝{RESET}")
     print(f" {DIM}• Parameters:{RESET} {BOLD}{n_params:,}{RESET}  {DIM}• Knowledge:{RESET} {BOLD}{n_pairs:,} Q&A pairs{RESET}  {DIM}• Status:{RESET} {GREEN}{status}{RESET}")
     print(f" {DIM}• Zero External APIs  • Commands: {BOLD}/clear{RESET}{DIM}, {BOLD}/status{RESET}{DIM}, {BOLD}/help{RESET}{DIM}, {BOLD}exit{RESET}\n")

@@ -500,6 +500,7 @@ body .tb-composer textarea:focus-visible { outline: none; }
   body .tb-autocorrect-hint { height: 28px; padding: 0 10px; font-size: 11.5px; gap: 5px; }
   body .tb-composer { border-radius: 20px; padding: 6px 8px 6px 6px; }
   body .tb-composer textarea { font-size: 14.5px; line-height: 21px; padding: 7px 8px; }
+  body .tb-composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body .tb-disclaimer { font-size: 11px; margin-top: 6px; }
   body .tb-msg-actions .voice-label,
   body .tb-msg-actions .regen-label,

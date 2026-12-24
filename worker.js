@@ -10,6 +10,7 @@ import {
   isFreshnessQuery, parseWikiInfoboxFacts, parseRssItems, buildNewsSearchQuery,
   CATEGORY_RSS_FEEDS, detectNewsCategory,
   isFlowchartRequest, extractSafeUserUrl, formatPackageReleaseSummary, parsePubMedSummary, formatWorldBankSummary,
+  selectEdgeModels, buildDeterministicLiveFallback,
 } from "./worker_lib.js";
 import {
   detectSearchDomains, extractWeatherLocation, formatWeatherContext,
@@ -750,10 +751,20 @@ async function handleAIFallback(request, env) {
     }
     const systemPrompt = rules.filter(Boolean).join("\n");
 
-    const primaryModel = codingAsk ? "@cf/qwen/qwen2.5-coder-32b-instruct" : "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-    const fallbackModel = codingAsk ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast" : "@cf/qwen/qwen2.5-coder-32b-instruct";
+    const { primaryModel, fallbackModel } = selectEdgeModels({
+      codingAsk,
+      wantFlowchart,
+      wantResearch,
+      userUrl,
+      weatherCtx,
+      currencyCtx,
+      newsCtx,
+      releaseCtx,
+      statsCtx,
+      priorTurns,
+      cleanPrompt,
+    });
     let completion = "";
-    let modelUsed = codingAsk ? "qwen2.5-coder-32b" : "llama-3.3-70b";
 
     const infoboxNotes = wikiCtx
       .filter((c) => typeof c.extract === "string" && c.extract.startsWith("INFOBOX FACTS:"))
@@ -782,9 +793,24 @@ async function handleAIFallback(request, env) {
       completion = cleanEdgeCompletion(response.response || "");
     } catch (primaryErr) {
       console.warn("Primary model failed, trying fallback model:", primaryErr);
-      const fallbackResponse = await env.AI.run(fallbackModel, payload);
-      completion = cleanEdgeCompletion(fallbackResponse.response || "");
-      modelUsed = codingAsk ? "llama-3.3-70b" : "qwen2.5-coder-32b";
+      try {
+        const fallbackResponse = await env.AI.run(fallbackModel, payload);
+        completion = cleanEdgeCompletion(fallbackResponse.response || "");
+      } catch (fallbackErr) {
+        const deterministic = buildDeterministicLiveFallback({
+          weatherCtx,
+          currencyCtx,
+          releaseCtx,
+          statsCtx,
+          newsCtx,
+          researchCtx,
+          userPageCtx,
+          wikiCtx,
+        });
+        if (!deterministic) throw fallbackErr;
+        console.warn("Both models failed; serving deterministic live fallback:", fallbackErr);
+        completion = deterministic;
+      }
     }
 
     if (!completion) {

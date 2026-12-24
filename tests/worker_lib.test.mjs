@@ -6,6 +6,7 @@ import {
   SummaryCache, bucketRule, cleanEdgeCompletion, countryScope, extractEntities, isStandaloneQuery,
   mentionedCountries, needsFactGuardrails, pickTemperature, resolveOfficeTitle, selectPriorTurns, FACT_GUARDRAILS,
   detectFileRequest, fileRequestRule, simpleModeRule, FILE_ALWAYS_RULE,
+  EDGE_MODELS, selectEdgeModels, buildDeterministicLiveFallback,
 } from "../worker_lib.js";
 
 // ---------------------------------------------------------------- file requests and simple mode
@@ -848,6 +849,110 @@ test("worker.js routes live weather, currency, PyPI releases, arXiv papers, and 
 
     assert.equal((await ask("population of India", 5)).status, 200);
     assert.ok(seenSys.includes("LIVE WORLD BANK DATA") && seenSys.includes("1451000000"), seenSys);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+// ---------------------------------------------------------------- Option A: smart model tiering & zero-LLM fallback
+test("selectEdgeModels routes coder, fast live/simple, and flagship deep queries", () => {
+  const coder = selectEdgeModels({ codingAsk: true, cleanPrompt: "write binary search in python" });
+  assert.equal(coder.primaryModel, EDGE_MODELS.CODER);
+  assert.equal(coder.fallbackModel, EDGE_MODELS.FLAGSHIP);
+  assert.equal(coder.tier, "coder");
+
+  const weatherTier = selectEdgeModels({ weatherCtx: "Location: Cuttack | Temp: 29 C", cleanPrompt: "weather in Cuttack" });
+  assert.equal(weatherTier.primaryModel, EDGE_MODELS.FAST);
+  assert.equal(weatherTier.fallbackModel, EDGE_MODELS.FLAGSHIP);
+  assert.equal(weatherTier.tier, "fast");
+
+  const shortLookup = selectEdgeModels({ cleanPrompt: "capital of Odisha" });
+  assert.equal(shortLookup.primaryModel, EDGE_MODELS.FAST);
+
+  const deepExplain = selectEdgeModels({ cleanPrompt: "explain quantum entanglement in detail" });
+  assert.equal(deepExplain.primaryModel, EDGE_MODELS.FLAGSHIP);
+  assert.equal(deepExplain.fallbackModel, EDGE_MODELS.FAST);
+
+  const flowchartTier = selectEdgeModels({ wantFlowchart: true, weatherCtx: "Temp: 29 C", cleanPrompt: "flowchart of weather cycle" });
+  assert.equal(flowchartTier.primaryModel, EDGE_MODELS.FLAGSHIP);
+
+  const urlTier = selectEdgeModels({ userUrl: "https://docs.python.org/3/", cleanPrompt: "summarize https://docs.python.org/3/" });
+  assert.equal(urlTier.primaryModel, EDGE_MODELS.FLAGSHIP);
+});
+
+test("buildDeterministicLiveFallback formats structured live domains and returns null for plain wiki", () => {
+  assert.equal(buildDeterministicLiveFallback({
+    wikiCtx: [{ title: "Taj Mahal", extract: "A marble mausoleum in Agra.", url: "https://en.wikipedia.org/wiki/Taj_Mahal" }],
+  }), null);
+
+  const md = buildDeterministicLiveFallback({
+    weatherCtx: "Location: Cuttack | Temperature: 29.4 C | Humidity: 58%",
+    currencyCtx: "100 USD = 8,472.5 INR (ECB rate as of 2026-12-11)",
+    newsCtx: [{ title: "ISRO launches new satellite", link: "https://www.isro.gov.in/news1", pubDate: "Wed, 24 Dec 2026" }],
+    wikiCtx: [{ title: "Odisha", extract: "INFOBOX FACTS: Chief Minister is Mohan Charan Majhi.", url: "https://en.wikipedia.org/wiki/Odisha" }],
+  });
+  assert.ok(md && md.includes("## Live Weather") && md.includes("| Location | Cuttack |"));
+  assert.ok(md.includes("## Live Exchange Rate") && md.includes("8,472.5 INR"));
+  assert.ok(md.includes("[ISRO launches new satellite](https://www.isro.gov.in/news1)"));
+  assert.ok(md.includes("Mohan Charan Majhi"));
+  assert.ok(!md.includes("Sources:"));
+});
+
+test("worker.js uses smart model tiering and zero-LLM deterministic live fallback when AI models fail", async () => {
+  const { default: worker } = await import("../worker.js");
+  const prevFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("api.frankfurter.app")) {
+        return new Response(JSON.stringify({ amount: 100, base: "USD", date: "2026-12-11", rates: { INR: 8472.5 } }));
+      }
+      if (u.includes("geocoding-api.open-meteo.com")) {
+        return new Response(JSON.stringify({ results: [{ name: "Cuttack", admin1: "Odisha", country: "India", latitude: 20.46, longitude: 85.88 }] }));
+      }
+      if (u.includes("api.open-meteo.com")) {
+        return new Response(JSON.stringify({
+          current: { time: "2026-12-12T12:00", temperature_2m: 28.0, apparent_temperature: 29.0, relative_humidity_2m: 55, wind_speed_10m: 8.0, weather_code: 0 },
+          daily: { temperature_2m_min: [18.0], temperature_2m_max: [29.5], precipitation_probability_max: [0] },
+        }));
+      }
+      return new Response("{}", { status: 404 });
+    };
+
+    const modelsCalled = [];
+    let failAllAI = false;
+    const env = {
+      AI: {
+        run: async (model) => {
+          modelsCalled.push(model);
+          if (failAllAI) throw new Error("quota exceeded @cf/internal");
+          return { response: "Clean formatted response." };
+        },
+      },
+      ASSETS: { fetch: async () => new Response("asset") },
+    };
+    const ask = (prompt, ipSuffix) => worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
+      method: "POST",
+      headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": `10.11.0.${ipSuffix}` },
+      body: JSON.stringify({ prompt }),
+    }), env);
+
+    assert.equal((await ask("weather in Cuttack today", 1)).status, 200);
+    assert.equal(modelsCalled[0], EDGE_MODELS.FAST);
+
+    assert.equal((await ask("write binary search in python", 2)).status, 200);
+    assert.equal(modelsCalled[1], EDGE_MODELS.CODER);
+
+    assert.equal((await ask("draw a flowchart for photosynthesis", 3)).status, 200);
+    assert.equal(modelsCalled[2], EDGE_MODELS.FLAGSHIP);
+
+    failAllAI = true;
+    const fallbackRes = await ask("100 usd to inr", 4);
+    assert.equal(fallbackRes.status, 200);
+    const body = await fallbackRes.json();
+    assert.equal(body.source, "ai_fallback");
+    assert.ok(body.completion.includes("8,472.5 INR"));
+    assert.ok(!body.completion.includes("@cf"));
   } finally {
     globalThis.fetch = prevFetch;
   }

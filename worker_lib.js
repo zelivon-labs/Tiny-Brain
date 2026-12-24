@@ -680,3 +680,146 @@ export function extractSafeUserUrl(prompt) {
   }
   return isSafePublicUrl(cand);
 }
+
+/** Workers AI model tiers used by /ai-fallback to optimize latency and Neuron budget. */
+export const EDGE_MODELS = Object.freeze({
+  CODER: "@cf/qwen/qwen2.5-coder-32b-instruct",
+  FLAGSHIP: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  FAST: "@cf/meta/llama-3.1-8b-instruct-fast",
+});
+
+const COMPLEX_PROMPT_RE = /\b(?:explain|compare|difference|derive|proof|architecture|design|essay|step\s+by\s+step|in\s+detail|analy[sz]e|why\s+does|how\s+does)\b/i;
+
+/** Chooses primary/fallback Workers AI models based on coding, complexity, and live formatting needs. */
+export function selectEdgeModels({
+  codingAsk = false,
+  wantFlowchart = false,
+  wantResearch = false,
+  userUrl = null,
+  weatherCtx = null,
+  currencyCtx = null,
+  newsCtx = [],
+  releaseCtx = null,
+  statsCtx = null,
+  priorTurns = [],
+  cleanPrompt = "",
+} = {}) {
+  if (codingAsk) {
+    return {
+      primaryModel: EDGE_MODELS.CODER,
+      fallbackModel: EDGE_MODELS.FLAGSHIP,
+      tier: "coder",
+    };
+  }
+  const hasTurnContext = Array.isArray(priorTurns) && priorTurns.length > 0;
+  const hasHeavyAnalysis = Boolean(wantFlowchart || wantResearch || userUrl || hasTurnContext);
+  const hasLiveFormattingTask = Boolean(
+    weatherCtx || currencyCtx || releaseCtx || statsCtx || (Array.isArray(newsCtx) && newsCtx.length > 0)
+  );
+  const promptText = String(cleanPrompt || "").trim();
+  const isSimpleShortLookup =
+    !hasHeavyAnalysis &&
+    promptText.length > 0 &&
+    promptText.length <= 90 &&
+    !COMPLEX_PROMPT_RE.test(promptText);
+
+  if (!hasHeavyAnalysis && (hasLiveFormattingTask || isSimpleShortLookup)) {
+    return {
+      primaryModel: EDGE_MODELS.FAST,
+      fallbackModel: EDGE_MODELS.FLAGSHIP,
+      tier: "fast",
+    };
+  }
+  return {
+    primaryModel: EDGE_MODELS.FLAGSHIP,
+    fallbackModel: EDGE_MODELS.FAST,
+    tier: "flagship",
+  };
+}
+
+function formatKeyValueTable(rawText) {
+  const parts = String(rawText || "")
+    .split(/\s*\|\s*|\s*;\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return String(rawText || "").trim();
+  const rows = [];
+  for (const part of parts) {
+    const colonIdx = part.indexOf(":");
+    if (colonIdx > 0 && colonIdx < 36) {
+      rows.push(`| ${part.slice(0, colonIdx).trim()} | ${part.slice(colonIdx + 1).trim()} |`);
+    } else {
+      rows.push(`| Detail | ${part} |`);
+    }
+  }
+  return `| Metric | Value |\n| --- | --- |\n${rows.join("\n")}`;
+}
+
+/**
+ * Formats a verified zero-LLM response purely from live fetched contexts when both
+ * Workers AI models are unavailable. Returns null when only plain/ungrounded text
+ * exists so ungrounded failures continue to surface HTTP 500 cleanly.
+ */
+export function buildDeterministicLiveFallback({
+  weatherCtx = null,
+  currencyCtx = null,
+  releaseCtx = null,
+  statsCtx = null,
+  newsCtx = [],
+  researchCtx = [],
+  userPageCtx = null,
+  wikiCtx = [],
+} = {}) {
+  const sections = [];
+  if (weatherCtx) {
+    sections.push(`## Live Weather\n\n${formatKeyValueTable(weatherCtx)}`);
+  }
+  if (currencyCtx) {
+    sections.push(`## Live Exchange Rate\n\n${currencyCtx}`);
+  }
+  if (releaseCtx) {
+    sections.push(`## Latest Release\n\n${releaseCtx}`);
+  }
+  if (statsCtx) {
+    sections.push(`## Official Data\n\n${statsCtx}`);
+  }
+  if (Array.isArray(newsCtx) && newsCtx.length > 0) {
+    const lines = newsCtx
+      .slice(0, 6)
+      .filter((item) => item && item.title)
+      .map((item) => {
+        const headline = item.link ? `[${item.title}](${item.link})` : item.title;
+        return item.pubDate ? `- **${headline}** (${item.pubDate})` : `- **${headline}**`;
+      });
+    if (lines.length) sections.push(`## Latest Headlines\n\n${lines.join("\n")}`);
+  }
+  if (Array.isArray(researchCtx) && researchCtx.length > 0) {
+    const papers = researchCtx
+      .slice(0, 5)
+      .filter((p) => p && p.title)
+      .map((p, idx) => {
+        const titleMd = p.link ? `[${p.title}](${p.link})` : p.title;
+        const meta = [p.authors, p.published].filter(Boolean).join(" — ");
+        return meta ? `${idx + 1}. **${titleMd}** (${meta})` : `${idx + 1}. **${titleMd}**`;
+      });
+    if (papers.length) sections.push(`## Recent Research\n\n${papers.join("\n")}`);
+  }
+  if (userPageCtx && userPageCtx.snippet) {
+    const label = userPageCtx.title || userPageCtx.url || "Webpage";
+    const linkLine = userPageCtx.url ? `[${label}](${userPageCtx.url})` : label;
+    sections.push(`## Webpage Summary\n\n${linkLine}\n\n${userPageCtx.snippet}`);
+  }
+  const freshInfobox = Array.isArray(wikiCtx)
+    ? wikiCtx.filter((c) => c && typeof c.extract === "string" && c.extract.startsWith("INFOBOX FACTS:"))
+    : [];
+  if (freshInfobox.length > 0) {
+    const facts = freshInfobox.map((c) => {
+      const cleaned = c.extract.replace(/^INFOBOX FACTS:\s*/, "").trim();
+      const linkSuffix = c.url ? ` — [${c.title}](${c.url})` : "";
+      return `- **${c.title}:** ${cleaned}${linkSuffix}`;
+    });
+    sections.push(`## Verified Reference\n\n${facts.join("\n")}`);
+  }
+
+  return sections.length ? cleanEdgeCompletion(sections.join("\n\n")) : null;
+}

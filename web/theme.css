@@ -55,7 +55,7 @@
   --space-md: 16px;
   --space-lg: 24px;
   --space-xl: 40px;
-  --reading-width: 760px;
+  --reading-width: min(1100px, 100%);
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
 
@@ -193,7 +193,7 @@ body .tb-msg-user .tb-bubble {
   border-color: transparent;
   border-radius: 22px;
   padding: 10px 18px;
-  max-width: min(80%, 600px);
+  max-width: min(76%, 720px);
   box-shadow: none;
 }
 body .tb-msg-user .msg-text {

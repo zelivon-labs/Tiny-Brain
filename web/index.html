@@ -447,7 +447,7 @@
     <p id="history-note" class="px-4 py-2.5 border-t border-[var(--color-border)] text-[11px] font-sans text-[var(--color-secondary)]"></p>
   </aside>
   <!-- Editorial Main Chat Canvas -->
-  <main class="tb-main flex-1 min-h-0 min-w-0 max-w-3xl w-full mx-auto px-4 py-8 flex flex-col justify-between overflow-hidden">
+  <main class="tb-main flex-1 min-h-0 min-w-0 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex flex-col justify-between overflow-hidden">
     
     <!-- Messages Scroll Area -->
     <div id="chat-box" class="flex-1 min-h-0 overflow-y-auto space-y-6 pb-6 custom-scrollbar pr-1">
@@ -455,7 +455,7 @@
       <!-- Editorial Welcome Card -->
       <div class="tb-msg tb-msg-ai flex items-start space-x-3.5">
         <img src="/logo.png" alt="Tiny Brains" class="tb-avatar w-8 h-8 rounded-[8px] shrink-0 object-contain border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5 mt-0.5">
-        <div class="tb-bubble bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-[24px] rounded-tl-sm p-5 max-w-xl shadow-[var(--color-card-shadow)]">
+        <div class="tb-bubble bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-[24px] rounded-tl-sm p-5 max-w-3xl shadow-[var(--color-card-shadow)]">
           <p class="tb-msg-name text-[12px] font-sans font-medium text-[var(--color-tertiary)] mb-1.5 tracking-wide">Tiny Brains</p>
           <p class="welcome-text font-serif text-[17px] leading-[26px] text-[var(--color-primary)]">
             Hello! Welcome to Tiny Brains. How can I help you today?
@@ -1467,7 +1467,7 @@
       chatBox.innerHTML = `
         <div class="tb-msg tb-msg-ai flex items-start space-x-3.5">
           <img src="/logo.png" alt="Tiny Brains" class="tb-avatar w-8 h-8 rounded-[8px] shrink-0 object-contain border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5 mt-0.5">
-          <div class="tb-bubble bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-[24px] rounded-tl-sm p-5 max-w-xl shadow-[var(--color-card-shadow)]">
+          <div class="tb-bubble bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-[24px] rounded-tl-sm p-5 max-w-3xl shadow-[var(--color-card-shadow)]">
             <p class="tb-msg-name text-[12px] font-sans font-medium text-[var(--color-tertiary)] mb-1.5 tracking-wide">Tiny Brains</p>
             <p class="welcome-text font-serif text-[17px] leading-[26px] text-[var(--color-primary)]"></p>
           </div>
@@ -1487,7 +1487,7 @@
       msgDiv.className = `tb-msg ${isUser ? "tb-msg-user" : "tb-msg-ai"} flex items-start space-x-3.5 ${isUser ? "justify-end" : ""}`;
       msgDiv.innerHTML = `
         ${!isUser ? '<img src="/logo.png" alt="Tiny Brains" class="tb-avatar w-8 h-8 rounded-[8px] shrink-0 object-contain border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5 mt-0.5">' : ''}
-        <div class="tb-bubble ${isUser ? "bg-[var(--color-user-bubble)] border border-[var(--color-border)] rounded-[24px] rounded-tr-sm text-[var(--color-primary)]" : "bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-[24px] rounded-tl-sm text-[var(--color-primary)] shadow-[var(--color-card-shadow)]"} p-4 sm:p-5 max-w-xl">
+        <div class="tb-bubble ${isUser ? "bg-[var(--color-user-bubble)] border border-[var(--color-border)] rounded-[24px] rounded-tr-sm text-[var(--color-primary)]" : "bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-[24px] rounded-tl-sm text-[var(--color-primary)] shadow-[var(--color-card-shadow)]"} p-4 sm:p-5 max-w-3xl">
           <p class="tb-msg-name text-[12px] font-sans font-medium ${isUser ? "text-[var(--color-secondary)]" : "text-[var(--color-tertiary)]"} mb-1 tracking-wide">${isUser ? "You" : "Tiny Brains"}</p>
           <div class="font-serif text-[16.5px] leading-[25px] whitespace-pre-wrap msg-text"></div>
           <div class="msg-extra"></div>

@@ -788,3 +788,63 @@ body .tb-composer textarea:focus-visible { outline: none; }
   background: #1f1f1d;
   color: #e6e4dc;
 }
+
+/* ---------------------------------------------------------------- stop button & scroll-to-bottom */
+body .tb-send[data-mode="stop"] {
+  background: var(--color-tertiary);
+  color: #ffffff;
+}
+body .tb-send[data-mode="stop"]:hover {
+  opacity: .9;
+}
+.tb-scroll-bottom-btn {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 10px);
+  z-index: 25;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--color-card-shadow);
+  transition: transform .15s var(--ease), background-color .15s var(--ease), border-color .15s var(--ease);
+}
+.tb-scroll-bottom-btn:hover {
+  background: var(--color-muted-surface);
+  transform: translateY(-1px);
+}
+.tb-scroll-bottom-btn[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- clean print / PDF study sheet */
+@media print {
+  html, body, .tb-workspace, .tb-main, #chat-box {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .tb-header, #history-drawer, #history-overlay, .tb-bucket-bar, #chat-form,
+  .tb-disclaimer, .tb-scroll-bottom-btn, .tb-msg-actions, .tb-table-bar,
+  .tb-artifact-actions, .tb-modal-wrap, .tb-autocorrect-note {
+    display: none !important;
+  }
+  body .tb-msg-ai .msg-text, body .tb-msg-ai .markdown-content p,
+  body .tb-msg-ai .markdown-content li, body .tb-msg-user .msg-text {
+    color: #111111 !important;
+  }
+  .code-block, .tb-table-wrap, .tb-diagram-card, .tb-callout {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

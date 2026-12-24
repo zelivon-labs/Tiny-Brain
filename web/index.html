@@ -341,7 +341,7 @@
     .tb-auth-msg.ok { color: var(--color-primary); background: var(--color-muted-surface); }
   </style>
   <!-- Master theme (docs/DESIGN.md). Bump ?v= when theme.css changes. -->
-  <link rel="stylesheet" href="/theme.css?v=12">
+  <link rel="stylesheet" href="/theme.css?v=13">
 </head>
 <body class="tb-app h-screen flex flex-col overflow-hidden selection:bg-[var(--color-tertiary)]/20 selection:text-[var(--color-primary)]">
   
@@ -466,7 +466,10 @@
     </div>
 
     <!-- Input Section -->
-    <div class="pt-3">
+    <div class="relative pt-3">
+      <button id="scroll-bottom-btn" type="button" class="tb-scroll-bottom-btn" title="Scroll to bottom" aria-label="Scroll to latest message" hidden>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+      </button>
       <div class="tb-bucket-bar">
         <button id="active-bucket-pill" type="button" class="tb-bucket-pill" aria-haspopup="dialog">
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
@@ -610,6 +613,22 @@
     const promptInput = document.getElementById("prompt-input");
     const sendBtn = document.getElementById("send-btn");
     const clearBtn = document.getElementById("clear-btn");
+    const scrollBottomBtn = document.getElementById("scroll-bottom-btn");
+    let userScrolledUp = false;
+    const updateScrollBottomBtn = () => {
+      const gap = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight;
+      userScrolledUp = gap > 48;
+      if (scrollBottomBtn) scrollBottomBtn.hidden = gap <= 140;
+    };
+    chatBox.addEventListener("scroll", updateScrollBottomBtn, { passive: true });
+    window.addEventListener("resize", updateScrollBottomBtn, { passive: true });
+    if (scrollBottomBtn) {
+      scrollBottomBtn.addEventListener("click", () => {
+        userScrolledUp = false;
+        chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: "smooth" });
+        scrollBottomBtn.hidden = true;
+      });
+    }
 
     // Theme Switcher Logic
     const themeBtn = document.getElementById("theme-btn");
@@ -744,6 +763,54 @@
     let typingTimer = null;
     let busy = false;
     let activeChatToken = 0;
+    let activeAbortController = null;
+    let activeStopHandler = null;
+    const SEND_ICON_SVG = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>';
+    const STOP_ICON_SVG = '<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+
+    function setComposerBusy(on, isCancelable = true) {
+      busy = Boolean(on);
+      if (busy && isCancelable) {
+        sendBtn.type = "button";
+        sendBtn.disabled = false;
+        sendBtn.dataset.mode = "stop";
+        sendBtn.title = "Stop generating (Esc)";
+        sendBtn.setAttribute("aria-label", "Stop generating");
+        sendBtn.innerHTML = STOP_ICON_SVG;
+      } else {
+        sendBtn.type = "submit";
+        sendBtn.disabled = Boolean(busy);
+        delete sendBtn.dataset.mode;
+        sendBtn.title = "Send Message";
+        sendBtn.setAttribute("aria-label", "Send Message");
+        sendBtn.innerHTML = SEND_ICON_SVG;
+        if (!busy) {
+          activeAbortController = null;
+          activeStopHandler = null;
+        }
+      }
+    }
+
+    function cancelGeneration() {
+      if (!busy) return;
+      if (typeof activeStopHandler === "function") {
+        activeStopHandler();
+        return;
+      }
+      activeChatToken++;
+      if (activeAbortController) {
+        try { activeAbortController.abort(); } catch (e) {}
+      }
+      stopTyping();
+      setComposerBusy(false);
+    }
+
+    sendBtn.addEventListener("click", (e) => {
+      if (busy && sendBtn.dataset.mode === "stop") {
+        e.preventDefault();
+        cancelGeneration();
+      }
+    });
 
     // Conversation session: lets the server remember the last few turns so follow-up
     // questions such as "Who created it?" resolve. A new session starts on Clear.
@@ -1461,9 +1528,13 @@
     // Clears the screen and shows only the welcome greeting.
     function resetChat(welcome) {
       activeChatToken++;
+      if (activeAbortController) {
+        try { activeAbortController.abort(); } catch (e) {}
+      }
       stopTyping();
-      busy = false;
-      sendBtn.disabled = false;
+      setComposerBusy(false);
+      userScrolledUp = false;
+      if (scrollBottomBtn) scrollBottomBtn.hidden = true;
       chatBox.innerHTML = `
         <div class="tb-msg tb-msg-ai flex items-start space-x-3.5">
           <img src="/logo.png" alt="Tiny Brains" class="tb-avatar w-8 h-8 rounded-[8px] shrink-0 object-contain border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5 mt-0.5">
@@ -1586,7 +1657,7 @@
       return;
     }
 
-    async function postGenerate(prompt, chatContext) {
+    async function postGenerate(prompt, chatContext, signal) {
       const body = { prompt: prompt };
       if (serverSupportsSessions) {
         body.session_id = sessionId;
@@ -1597,7 +1668,8 @@
       let response = await fetch(`${BACKEND_URL}/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        signal,
       });
       // A server that rejects extra fields with 422: retry once without them.
       if (response.status === 422) {
@@ -1605,7 +1677,8 @@
         response = await fetch(`${BACKEND_URL}/generate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: prompt })
+          body: JSON.stringify({ prompt: prompt }),
+          signal,
         });
       }
       return response;
@@ -1613,7 +1686,8 @@
 
     // Keep the newest answer scrolled into view (no source pill bar).
     function renderExtras(container, data) {
-      chatBox.scrollTop = chatBox.scrollHeight;
+      if (!userScrolledUp) chatBox.scrollTop = chatBox.scrollHeight;
+      updateScrollBottomBtn();
     }
 
     let lastSentAt = 0;
@@ -1663,8 +1737,7 @@
       if (switchCmd) {
         const target = findOlderConversation(switchCmd.query);
         if (!target) {
-          busy = true;
-          sendBtn.disabled = true;
+          setComposerBusy(true, false);
           appendMessage("user", prompt);
           promptInput.value = "";
           promptInput.style.height = "auto";
@@ -1672,8 +1745,7 @@
             ? `I could not find an earlier saved chat matching "${switchCmd.query}". You can open any saved chat from the Chats & Buckets drawer.`
             : "There is no older saved chat to switch back to yet. Ask any question to start one!";
           appendMessage("assistant", notice);
-          busy = false;
-          sendBtn.disabled = false;
+          setComposerBusy(false);
           promptInput.focus();
           return;
         }
@@ -1699,10 +1771,11 @@
         }
       }
 
-      const runToken = activeChatToken;
-      busy = true;
-      sendBtn.disabled = true;
+      const runToken = ++activeChatToken;
       stopTyping();
+      activeAbortController = new AbortController();
+      userScrolledUp = false;
+      setComposerBusy(true, true);
 
       appendMessage("user", prompt);
       promptInput.value = "";
@@ -1727,10 +1800,30 @@
       const extras = aiMsgDiv.querySelector(".msg-extra");
       const done = () => {
         if (runToken === activeChatToken) {
-          busy = false;
-          sendBtn.disabled = false;
+          setComposerBusy(false);
+          updateScrollBottomBtn();
           promptInput.focus();
         }
+      };
+
+      activeStopHandler = () => {
+        if (runToken !== activeChatToken) return;
+        activeChatToken++;
+        if (activeAbortController) {
+          try { activeAbortController.abort(); } catch (e) {}
+        }
+        stopTyping();
+        if (textContainer.querySelector(".tb-thinking")) {
+          textContainer.textContent = "Generation stopped.";
+        } else {
+          const stoppedNote = document.createElement("p");
+          stoppedNote.className = "mt-2 text-xs font-sans text-[var(--color-muted)] italic";
+          stoppedNote.textContent = "Stopped by user.";
+          extras.appendChild(stoppedNote);
+        }
+        setComposerBusy(false);
+        updateScrollBottomBtn();
+        promptInput.focus();
       };
 
       // Conversation & Bucket research chain: connects follow-ups to the active chat's first
@@ -1739,7 +1832,7 @@
       const activeB = buckets.find((b) => b.id === activeBucketId);
 
       try {
-        const response = await postGenerate(prompt, chatContext);
+        const response = await postGenerate(prompt, chatContext, activeAbortController.signal);
         if (runToken !== activeChatToken) return;
         if (response.status === 429) throw new Error("You are sending messages too quickly. Please wait a minute.");
         if (!response.ok) throw new Error("The server could not answer that. Please try again.");
@@ -1771,6 +1864,7 @@
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(aiFallbackBody),
+              signal: activeAbortController.signal,
             });
             if (runToken !== activeChatToken) return;
             if (aiRes.status === 429) {
@@ -1797,6 +1891,7 @@
               }
             }
           } catch (aiErr) {
+            if (aiErr && aiErr.name === "AbortError") throw aiErr;
             // AI fallback failed silently; keep the original fallback answer
             console.warn("AI fallback unavailable:", aiErr);
           }
@@ -1868,9 +1963,11 @@
             target.textContent += part.value.charAt(c++);
             if (c >= part.value.length) { p++; c = 0; target = null; }
           }
-          chatBox.scrollTop = chatBox.scrollHeight;
+          if (!userScrolledUp) chatBox.scrollTop = chatBox.scrollHeight;
+          updateScrollBottomBtn();
         }, 12);
       } catch (err) {
+        if (err && err.name === "AbortError") return;
         if (runToken !== activeChatToken) return;
         textContainer.textContent = err instanceof TypeError
           ? "Unable to connect right now. Please try again in a moment."
@@ -1881,6 +1978,10 @@
 
     chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
+      if (busy) {
+        cancelGeneration();
+        return;
+      }
       sendMessage(promptInput.value);
     });
 
@@ -2972,7 +3073,10 @@
     }
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      if (!bucketModal.hidden) closeBucketModal(); else if (!authModal.hidden) closeAuth(); else closeDrawer();
+      if (!bucketModal.hidden) closeBucketModal();
+      else if (!authModal.hidden) closeAuth();
+      else if (historyDrawer.classList.contains("open") && window.innerWidth < 960) closeDrawer();
+      else if (busy) cancelGeneration();
     });
 
     const dailyDot = document.getElementById("daily-color-dot");

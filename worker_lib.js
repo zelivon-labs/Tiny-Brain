@@ -823,3 +823,292 @@ export function buildDeterministicLiveFallback({
 
   return sections.length ? cleanEdgeCompletion(sections.join("\n\n")) : null;
 }
+
+const LINEAR_UNITS = Object.freeze({
+  // Length (meters)
+  mm: { cat: "length", f: 0.001, label: "mm" },
+  millimeter: { cat: "length", f: 0.001, label: "mm" },
+  millimeters: { cat: "length", f: 0.001, label: "mm" },
+  millimetre: { cat: "length", f: 0.001, label: "mm" },
+  millimetres: { cat: "length", f: 0.001, label: "mm" },
+  cm: { cat: "length", f: 0.01, label: "cm" },
+  centimeter: { cat: "length", f: 0.01, label: "cm" },
+  centimeters: { cat: "length", f: 0.01, label: "cm" },
+  centimetre: { cat: "length", f: 0.01, label: "cm" },
+  centimetres: { cat: "length", f: 0.01, label: "cm" },
+  m: { cat: "length", f: 1, label: "m" },
+  meter: { cat: "length", f: 1, label: "m" },
+  meters: { cat: "length", f: 1, label: "m" },
+  metre: { cat: "length", f: 1, label: "m" },
+  metres: { cat: "length", f: 1, label: "m" },
+  km: { cat: "length", f: 1000, label: "km" },
+  kilometer: { cat: "length", f: 1000, label: "km" },
+  kilometers: { cat: "length", f: 1000, label: "km" },
+  kilometre: { cat: "length", f: 1000, label: "km" },
+  kilometres: { cat: "length", f: 1000, label: "km" },
+  in: { cat: "length", f: 0.0254, label: "in" },
+  inch: { cat: "length", f: 0.0254, label: "in" },
+  inches: { cat: "length", f: 0.0254, label: "in" },
+  ft: { cat: "length", f: 0.3048, label: "ft" },
+  foot: { cat: "length", f: 0.3048, label: "ft" },
+  feet: { cat: "length", f: 0.3048, label: "ft" },
+  yd: { cat: "length", f: 0.9144, label: "yd" },
+  yard: { cat: "length", f: 0.9144, label: "yd" },
+  yards: { cat: "length", f: 0.9144, label: "yd" },
+  mi: { cat: "length", f: 1609.344, label: "miles" },
+  mile: { cat: "length", f: 1609.344, label: "miles" },
+  miles: { cat: "length", f: 1609.344, label: "miles" },
+  // Mass (grams)
+  mg: { cat: "mass", f: 0.001, label: "mg" },
+  g: { cat: "mass", f: 1, label: "g" },
+  gram: { cat: "mass", f: 1, label: "g" },
+  grams: { cat: "mass", f: 1, label: "g" },
+  kg: { cat: "mass", f: 1000, label: "kg" },
+  kilogram: { cat: "mass", f: 1000, label: "kg" },
+  kilograms: { cat: "mass", f: 1000, label: "kg" },
+  t: { cat: "mass", f: 1000000, label: "tonnes" },
+  tonne: { cat: "mass", f: 1000000, label: "tonnes" },
+  tonnes: { cat: "mass", f: 1000000, label: "tonnes" },
+  oz: { cat: "mass", f: 28.349523125, label: "oz" },
+  ounce: { cat: "mass", f: 28.349523125, label: "oz" },
+  ounces: { cat: "mass", f: 28.349523125, label: "oz" },
+  lb: { cat: "mass", f: 453.59237, label: "lbs" },
+  lbs: { cat: "mass", f: 453.59237, label: "lbs" },
+  pound: { cat: "mass", f: 453.59237, label: "lbs" },
+  pounds: { cat: "mass", f: 453.59237, label: "lbs" },
+  // Digital storage (binary IEC scale: 1 KB = 1024 B)
+  b: { cat: "data", f: 1, label: "B" },
+  byte: { cat: "data", f: 1, label: "B" },
+  bytes: { cat: "data", f: 1, label: "B" },
+  kb: { cat: "data", f: 1024, label: "KB" },
+  mb: { cat: "data", f: 1024 ** 2, label: "MB" },
+  gb: { cat: "data", f: 1024 ** 3, label: "GB" },
+  tb: { cat: "data", f: 1024 ** 4, label: "TB" },
+  // Time (seconds)
+  ms: { cat: "time", f: 0.001, label: "ms" },
+  s: { cat: "time", f: 1, label: "s" },
+  sec: { cat: "time", f: 1, label: "s" },
+  secs: { cat: "time", f: 1, label: "s" },
+  second: { cat: "time", f: 1, label: "s" },
+  seconds: { cat: "time", f: 1, label: "s" },
+  min: { cat: "time", f: 60, label: "min" },
+  mins: { cat: "time", f: 60, label: "min" },
+  minute: { cat: "time", f: 60, label: "min" },
+  minutes: { cat: "time", f: 60, label: "min" },
+  h: { cat: "time", f: 3600, label: "hours" },
+  hr: { cat: "time", f: 3600, label: "hours" },
+  hrs: { cat: "time", f: 3600, label: "hours" },
+  hour: { cat: "time", f: 3600, label: "hours" },
+  hours: { cat: "time", f: 3600, label: "hours" },
+  day: { cat: "time", f: 86400, label: "days" },
+  days: { cat: "time", f: 86400, label: "days" },
+  // Speed (m/s)
+  "m/s": { cat: "speed", f: 1, label: "m/s" },
+  mps: { cat: "speed", f: 1, label: "m/s" },
+  "km/h": { cat: "speed", f: 1 / 3.6, label: "km/h" },
+  kmph: { cat: "speed", f: 1 / 3.6, label: "km/h" },
+  kph: { cat: "speed", f: 1 / 3.6, label: "km/h" },
+  mph: { cat: "speed", f: 0.44704, label: "mph" },
+  // Area (sq meters)
+  sqm: { cat: "area", f: 1, label: "m^2" },
+  m2: { cat: "area", f: 1, label: "m^2" },
+  sqft: { cat: "area", f: 0.09290304, label: "sq ft" },
+  ft2: { cat: "area", f: 0.09290304, label: "sq ft" },
+  sqkm: { cat: "area", f: 1000000, label: "km^2" },
+  km2: { cat: "area", f: 1000000, label: "km^2" },
+  acre: { cat: "area", f: 4046.8564224, label: "acres" },
+  acres: { cat: "area", f: 4046.8564224, label: "acres" },
+  hectare: { cat: "area", f: 10000, label: "hectares" },
+  hectares: { cat: "area", f: 10000, label: "hectares" },
+});
+
+const TEMP_UNIT_RE = /^(?:°?\s*)?(c|celsius|centigrade|f|fahrenheit|k|kelvin)$/i;
+
+function normalizeTempCode(raw) {
+  const s = String(raw || "").trim().toLowerCase().replace(/^°\s*/, "");
+  if (s === "c" || s === "celsius" || s === "centigrade") return "C";
+  if (s === "f" || s === "fahrenheit") return "F";
+  if (s === "k" || s === "kelvin") return "K";
+  return null;
+}
+
+function formatNumClean(n) {
+  if (!Number.isFinite(n)) return null;
+  const rounded = Number(n.toPrecision(10));
+  if (Object.is(rounded, -0)) return "0";
+  return Math.abs(rounded) >= 1e9 || (Math.abs(rounded) > 0 && Math.abs(rounded) < 1e-6)
+    ? String(rounded)
+    : rounded.toLocaleString("en-IN", { maximumFractionDigits: 6 });
+}
+
+/**
+ * Pure recursive-descent arithmetic evaluator (no eval/Function).
+ * Supports +, -, *, /, %, ^, parentheses, and unary +/- on finite numbers.
+ */
+export function evalSafeArithmetic(expr) {
+  const src = String(expr || "").replace(/,/g, "").replace(/[×]/g, "*").replace(/[÷]/g, "/").trim();
+  if (!src || src.length > 100 || !/[+\-*/%^]/.test(src)) return null;
+  let pos = 0;
+
+  const skipWs = () => { while (pos < src.length && /\s/.test(src[pos])) pos++; };
+  const parseExpr = () => {
+    let val = parseTerm();
+    if (val === null) return null;
+    while (true) {
+      skipWs();
+      const op = src[pos];
+      if (op !== "+" && op !== "-") break;
+      pos++;
+      const rhs = parseTerm();
+      if (rhs === null) return null;
+      val = op === "+" ? val + rhs : val - rhs;
+    }
+    return val;
+  };
+  const parseTerm = () => {
+    let val = parsePow();
+    if (val === null) return null;
+    while (true) {
+      skipWs();
+      const op = src[pos];
+      if (op !== "*" && op !== "/" && op !== "%") break;
+      pos++;
+      const rhs = parsePow();
+      if (rhs === null) return null;
+      if ((op === "/" || op === "%") && rhs === 0) return null;
+      val = op === "*" ? val * rhs : op === "/" ? val / rhs : val % rhs;
+    }
+    return val;
+  };
+  const parsePow = () => {
+    const base = parseUnary();
+    if (base === null) return null;
+    skipWs();
+    if (src[pos] === "^") {
+      pos++;
+      const exp = parsePow();
+      if (exp === null) return null;
+      const out = Math.pow(base, exp);
+      return Number.isFinite(out) ? out : null;
+    }
+    return base;
+  };
+  const parseUnary = () => {
+    skipWs();
+    if (src[pos] === "+") { pos++; return parseUnary(); }
+    if (src[pos] === "-") { pos++; const v = parseUnary(); return v === null ? null : -v; }
+    return parsePrimary();
+  };
+  const parsePrimary = () => {
+    skipWs();
+    if (src[pos] === "(") {
+      pos++;
+      const inside = parseExpr();
+      skipWs();
+      if (inside === null || src[pos] !== ")") return null;
+      pos++;
+      return inside;
+    }
+    const rest = src.slice(pos);
+    const m = rest.match(/^(?:\d+(?:\.\d+)?|\.\d+)/);
+    if (!m) return null;
+    pos += m[0].length;
+    const val = Number(m[0]);
+    return Number.isFinite(val) ? val : null;
+  };
+
+  const out = parseExpr();
+  skipWs();
+  if (out === null || pos !== src.length || !Number.isFinite(out)) return null;
+  return Number(out.toPrecision(12));
+}
+
+/**
+ * Answers pure deterministic prompts (IST date/time, percentages, pure arithmetic, and
+ * standard physical/data unit conversions) without spending Cloudflare AI Neurons.
+ * Returns null for everything else so live routers and AI models run normally.
+ */
+export function tryDeterministicInstantAnswer(prompt, nowDate = new Date()) {
+  const raw = String(prompt || "").trim();
+  if (!raw || raw.length > 140) return null;
+
+  // 1. IST Date / Time
+  if (/^(?:what(?:'s|\s+is)\s+(?:the\s+)?(?:current\s+)?(?:date|time|day)(?:\s+(?:today|now|in\s+india))?|today'?s\s+date|current\s+(?:date|time)(?:\s+in\s+india)?)\s*\??$/i.test(raw)) {
+    const dateStr = new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(nowDate);
+    const timeStr = new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    }).format(nowDate);
+    return `Current IST date and time in India: **${timeStr} IST** on **${dateStr}** (UTC+05:30).`;
+  }
+
+  // 2. Exact Percentage: "15% of 2400"
+  const pctMatch = raw.match(/^(?:what(?:'s|\s+is)\s+|calculate\s+|find\s+)?(-?\d+(?:\.\d+)?)\s*%\s+of\s+(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*\??$/i);
+  if (pctMatch) {
+    const pct = Number(pctMatch[1]);
+    const base = Number(pctMatch[2].replace(/,/g, ""));
+    const res = Number(((pct / 100) * base).toPrecision(12));
+    const formatted = formatNumClean(res);
+    if (formatted !== null) {
+      return `**${pct}% of ${formatNumClean(base)}** is **${formatted}**.\n\n- **Formula:** (${pct} / 100) × ${formatNumClean(base)} = ${formatted}`;
+    }
+  }
+
+  // 3. Unit Conversion (Temperature + Linear Physical / Data Units)
+  const convMatch = raw.match(
+    /^(?:convert\s+|what(?:'s|\s+is)\s+)?(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*([°A-Za-z0-9/]+)\s+(?:to|in|into)\s+([°A-Za-z0-9/]+)\s*\??$/i
+  );
+  if (convMatch) {
+    const val = Number(convMatch[1].replace(/,/g, ""));
+    const rawFrom = convMatch[2].trim();
+    const rawTo = convMatch[3].trim();
+    if (Number.isFinite(val)) {
+      if (TEMP_UNIT_RE.test(rawFrom) && TEMP_UNIT_RE.test(rawTo)) {
+        const fCode = normalizeTempCode(rawFrom);
+        const tCode = normalizeTempCode(rawTo);
+        if (fCode && tCode) {
+          const celsius = fCode === "C" ? val : fCode === "F" ? ((val - 32) * 5) / 9 : val - 273.15;
+          const out = tCode === "C" ? celsius : tCode === "F" ? (celsius * 9) / 5 + 32 : celsius + 273.15;
+          const formatted = formatNumClean(out);
+          if (formatted !== null) {
+            return `**${formatNumClean(val)} °${fCode}** equals **${formatted} °${tCode}**.\n\n| Input | Result |\n| --- | --- |\n| ${formatNumClean(val)} °${fCode} | ${formatted} °${tCode} |`;
+          }
+        }
+      }
+      const fromU = LINEAR_UNITS[rawFrom.toLowerCase()];
+      const toU = LINEAR_UNITS[rawTo.toLowerCase()];
+      if (fromU && toU && fromU.cat === toU.cat) {
+        const out = (val * fromU.f) / toU.f;
+        const formatted = formatNumClean(out);
+        if (formatted !== null) {
+          return `**${formatNumClean(val)} ${fromU.label}** equals **${formatted} ${toU.label}**.\n\n| Input | Converted |\n| --- | --- |\n| ${formatNumClean(val)} ${fromU.label} | ${formatted} ${toU.label} |`;
+        }
+      }
+    }
+  }
+
+  // 4. Pure Safe Arithmetic Calculator
+  const strippedCalc = raw
+    .replace(/^(?:what(?:'s|\s+is)\s+|calculate\s+|compute\s+|evaluate\s+|solve\s+)/i, "")
+    .replace(/\s*[=?]+\s*$/g, "")
+    .replace(/(\d)\s+x\s+(\d)/gi, "$1 * $2")
+    .trim();
+  if (/^[0-9+\-*/%^().\s×÷,]+$/.test(strippedCalc) && /[+\-*/%^×÷]/.test(strippedCalc)) {
+    const val = evalSafeArithmetic(strippedCalc);
+    const formatted = val !== null ? formatNumClean(val) : null;
+    if (formatted !== null) {
+      return `**${strippedCalc} = ${formatted}**`;
+    }
+  }
+
+  return null;
+}

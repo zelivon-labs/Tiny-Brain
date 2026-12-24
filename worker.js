@@ -10,7 +10,7 @@ import {
   isFreshnessQuery, parseWikiInfoboxFacts, parseRssItems, buildNewsSearchQuery,
   CATEGORY_RSS_FEEDS, detectNewsCategory,
   isFlowchartRequest, extractSafeUserUrl, formatPackageReleaseSummary, parsePubMedSummary, formatWorldBankSummary,
-  selectEdgeModels, buildDeterministicLiveFallback,
+  selectEdgeModels, buildDeterministicLiveFallback, tryDeterministicInstantAnswer,
 } from "./worker_lib.js";
 import {
   detectSearchDomains, extractWeatherLocation, formatWeatherContext,
@@ -663,6 +663,15 @@ async function handleAIFallback(request, env) {
     const scope = countryScope(cleanPrompt);
     const userUrl = extractSafeUserUrl(cleanPrompt);
     const wantFlowchart = isFlowchartRequest(cleanPrompt);
+    if (!codingAsk && !wantFlowchart && !userUrl && priorTurns.length === 0) {
+      const instantAnswer = tryDeterministicInstantAnswer(cleanPrompt);
+      if (instantAnswer) {
+        return new Response(
+          JSON.stringify({ completion: instantAnswer, source: "ai_fallback" }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
     const domains = detectSearchDomains(cleanPrompt);
     const weatherPlace = domains.includes("weather") ? extractWeatherLocation(cleanPrompt) : null;
     const currencyPair = domains.includes("currency") ? extractCurrencyPair(cleanPrompt) : null;

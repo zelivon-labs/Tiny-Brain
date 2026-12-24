@@ -7,6 +7,7 @@ import {
   mentionedCountries, needsFactGuardrails, pickTemperature, resolveOfficeTitle, selectPriorTurns, FACT_GUARDRAILS,
   detectFileRequest, fileRequestRule, simpleModeRule, FILE_ALWAYS_RULE,
   EDGE_MODELS, selectEdgeModels, buildDeterministicLiveFallback,
+  evalSafeArithmetic, tryDeterministicInstantAnswer,
 } from "../worker_lib.js";
 
 // ---------------------------------------------------------------- file requests and simple mode
@@ -956,4 +957,37 @@ test("worker.js uses smart model tiering and zero-LLM deterministic live fallbac
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test("evalSafeArithmetic and tryDeterministicInstantAnswer solve math, units, and IST time without LLMs", async () => {
+  assert.equal(evalSafeArithmetic("245 * 18"), 4410);
+  assert.equal(evalSafeArithmetic("(45 + 55) / 4"), 25);
+  assert.equal(evalSafeArithmetic("2^10 + 24"), 1048);
+  assert.equal(evalSafeArithmetic("1 / 0"), null);
+  assert.equal(evalSafeArithmetic("process.exit()"), null);
+
+  assert.ok(tryDeterministicInstantAnswer("15% of 2400").includes("360"));
+  assert.ok(tryDeterministicInstantAnswer("convert 100 C to F").includes("212 °F"));
+  assert.ok(tryDeterministicInstantAnswer("5 kg to grams").includes("5,000 g"));
+  assert.ok(tryDeterministicInstantAnswer("2 gb to mb").includes("2,048 MB"));
+  assert.ok(tryDeterministicInstantAnswer("what is the current time in India", new Date("2026-12-24T17:30:00Z")).includes("IST"));
+  // Currencies and open concepts must return null so live routers / LLMs handle them.
+  assert.equal(tryDeterministicInstantAnswer("100 usd to inr"), null);
+  assert.equal(tryDeterministicInstantAnswer("what is a black hole"), null);
+
+  const { default: worker } = await import("../worker.js");
+  let aiCalls = 0;
+  const env = {
+    AI: { run: async () => { aiCalls++; return { response: "LLM" }; } },
+    ASSETS: { fetch: async () => new Response("asset") },
+  };
+  const res = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
+    method: "POST",
+    headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": "10.12.0.1" },
+    body: JSON.stringify({ prompt: "convert 72 F to C" }),
+  }), env);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(body.completion.includes("22.222222 °C") || body.completion.includes("22.22222"));
+  assert.equal(aiCalls, 0);
 });

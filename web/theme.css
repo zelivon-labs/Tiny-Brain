@@ -154,7 +154,7 @@ body #chat-box { scroll-behavior: smooth; }
 body #chat-box > * + * { margin-top: 28px; }
 
 /* ---------------------------------------------------------------- messages */
-.tb-msg { animation: tb-rise .22s var(--ease) both; }
+.tb-msg { min-width: 0; max-width: 100%; animation: tb-rise .22s var(--ease) both; }
 @keyframes tb-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 /* Assistant: no card. Text sits on the canvas like a well-set document. */
@@ -203,6 +203,7 @@ body .tb-msg-user .msg-text {
 }
 
 /* Rendered markdown inside answers */
+body .tb-msg-ai .markdown-content { min-width: 0; overflow-wrap: anywhere; }
 body .tb-msg-ai .markdown-content > :first-child { margin-top: 0; }
 body .tb-msg-ai .markdown-content p { font-size: 16px; line-height: 27px; margin: 8px 0; }
 body .tb-msg-ai .markdown-content ul,
@@ -483,14 +484,23 @@ body .tb-composer textarea:focus-visible { outline: none; }
 
 /* ---------------------------------------------------------------- small screens */
 @media (max-width: 640px) {
-  body .tb-header h1 { white-space: nowrap; font-size: 17px; }
-  body .tb-header { padding-left: 12px; padding-right: 12px; }
-  body .tb-main { padding-left: 14px; padding-right: 14px; padding-top: 12px; }
+  body .tb-header h1 { white-space: nowrap; font-size: 16px; }
+  body .tb-header { padding-left: 10px; padding-right: 10px; padding-top: 8px; padding-bottom: 8px; }
+  body .tb-header #theme-btn,
+  body .tb-header #clear-btn { width: 34px; padding-left: 0; padding-right: 0; }
+  body .tb-header .tb-user-pill { padding: 0 10px; font-size: 12.5px; max-width: 124px; }
+  body .tb-main { padding-left: 12px; padding-right: 12px; padding-top: 10px; }
   body .tb-msg-ai .tb-avatar { display: none; }
   body .tb-msg-ai { margin-left: 0; }
-  body .tb-msg-ai .msg-text, body .tb-msg-ai .welcome-text { font-size: 15.5px; line-height: 26px; }
-  body .tb-msg-user .tb-bubble { max-width: 88%; }
-  body .tb-composer { border-radius: 22px; }
+  body .tb-msg-ai .msg-text, body .tb-msg-ai .welcome-text { font-size: 15px; line-height: 25px; }
+  body .tb-msg-user .tb-bubble { max-width: 88%; padding: 9px 14px; }
+  body .tb-bucket-bar { gap: 6px; margin: 0 2px 6px; }
+  body .tb-bucket-pill,
+  body .tb-simple-pill,
+  body .tb-autocorrect-hint { height: 28px; padding: 0 10px; font-size: 11.5px; gap: 5px; }
+  body .tb-composer { border-radius: 20px; padding: 6px 8px 6px 6px; }
+  body .tb-composer textarea { font-size: 14.5px; line-height: 21px; padding: 7px 8px; }
+  body .tb-disclaimer { font-size: 11px; margin-top: 6px; }
   body .tb-msg-actions .voice-label,
   body .tb-msg-actions .regen-label,
   body .tb-msg-actions .copy-label { display: none; }

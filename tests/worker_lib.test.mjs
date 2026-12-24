@@ -661,7 +661,9 @@ test("category RSS routing, professional completion cleanup, and open-data forma
   assert.ok(html.includes('dataset.rawAnswer'));
   assert.ok(html.includes('Checking live weather...'));
   assert.ok(html.includes('tb-main flex-1 min-h-0 min-w-0 max-w-6xl'));
+  assert.ok(html.includes('/theme.css?v=12'));
   assert.ok(css.includes('--reading-width: min(1100px, 100%)'));
+  assert.ok(css.includes('body .tb-msg-ai .markdown-content { min-width: 0; overflow-wrap: anywhere; }'));
   assert.ok(css.includes('font-variant-numeric: tabular-nums'));
 });
 

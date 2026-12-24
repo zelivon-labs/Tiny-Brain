@@ -341,20 +341,20 @@
     .tb-auth-msg.ok { color: var(--color-primary); background: var(--color-muted-surface); }
   </style>
   <!-- Master theme (docs/DESIGN.md). Bump ?v= when theme.css changes. -->
-  <link rel="stylesheet" href="/theme.css?v=11">
+  <link rel="stylesheet" href="/theme.css?v=12">
 </head>
 <body class="tb-app h-screen flex flex-col overflow-hidden selection:bg-[var(--color-tertiary)]/20 selection:text-[var(--color-primary)]">
   
   <!-- Claude Editorial Header -->
-  <header class="tb-header border-b border-[var(--color-border)] bg-[var(--color-neutral)]/90 backdrop-blur-md sticky top-0 z-50 px-4 sm:px-8 py-3.5 flex items-center justify-between transition-colors">
-    <div class="flex items-center space-x-3">
+  <header class="tb-header border-b border-[var(--color-border)] bg-[var(--color-neutral)]/90 backdrop-blur-md sticky top-0 z-50 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-2 transition-colors">
+    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
       <!-- Chat History Toggle -->
-      <button id="history-btn" type="button" title="Chats & buckets" aria-label="Open chats and buckets" aria-controls="history-drawer" aria-expanded="false" class="tb-icon-btn">
+      <button id="history-btn" type="button" title="Chats & buckets" aria-label="Open chats and buckets" aria-controls="history-drawer" aria-expanded="false" class="tb-icon-btn shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
       </button>
-      <img src="/logo.png" alt="Tiny Brains Logo" class="w-10 h-10 rounded-[10px] shrink-0 object-contain border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5">
-      <div>
-        <h1 class="font-serif text-lg font-medium leading-none text-[var(--color-primary)] tracking-tight">Tiny Brains</h1>
+      <img src="/logo.png" alt="Tiny Brains Logo" class="w-8 h-8 sm:w-10 sm:h-10 rounded-[9px] sm:rounded-[10px] shrink-0 object-contain border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5">
+      <div class="min-w-0">
+        <h1 class="font-serif text-lg font-medium leading-none text-[var(--color-primary)] tracking-tight truncate">Tiny Brains</h1>
         <p class="text-xs text-[var(--color-secondary)] font-sans mt-0.5 flex items-center gap-1.5">
           <span>Daily A.I.</span>
           <span id="daily-color-dot" class="inline-block w-2 h-2 rounded-full bg-[var(--color-tertiary)]" title="Color of the Day"></span>
@@ -362,9 +362,9 @@
       </div>
     </div>
     
-    <div class="flex items-center space-x-2.5 sm:space-x-3">
+    <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
       <!-- Theme Toggle Button -->
-      <button id="theme-btn" type="button" title="Toggle Light / Dark Mode" class="text-xs text-[var(--color-secondary)] hover:text-[var(--color-primary)] bg-transparent hover:bg-[var(--color-muted-surface)] border border-[var(--color-border)] px-2.5 py-1.5 rounded-[10px] transition flex items-center space-x-1.5">
+      <button id="theme-btn" type="button" title="Toggle Light / Dark Mode" class="text-xs text-[var(--color-secondary)] hover:text-[var(--color-primary)] bg-transparent hover:bg-[var(--color-muted-surface)] border border-[var(--color-border)] px-2.5 py-1.5 rounded-[10px] transition flex items-center justify-center sm:space-x-1.5">
         <!-- Sun icon (shown in dark mode) -->
         <svg id="sun-icon" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
         <!-- Moon icon (shown in light mode) -->
@@ -373,7 +373,7 @@
       </button>
 
       <!-- Clear Button -->
-      <button id="clear-btn" type="button" title="Clear Conversation" class="text-xs text-[var(--color-secondary)] hover:text-[var(--color-primary)] bg-transparent hover:bg-[var(--color-muted-surface)] border border-[var(--color-border)] px-3 py-1.5 rounded-[10px] transition flex items-center space-x-1.5">
+      <button id="clear-btn" type="button" title="Clear Conversation" class="text-xs text-[var(--color-secondary)] hover:text-[var(--color-primary)] bg-transparent hover:bg-[var(--color-muted-surface)] border border-[var(--color-border)] px-3 py-1.5 rounded-[10px] transition flex items-center justify-center sm:space-x-1.5">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
         <span class="hidden sm:inline font-medium">Clear</span>
       </button>
@@ -486,8 +486,8 @@
           autocomplete="off"
           autocorrect="off"
           autocapitalize="sentences"
-          placeholder="Ask anything — global news, weather, currency, coding, or paste a link..."
-          class="flex-1 bg-transparent px-3.5 py-2 font-sans text-[15.5px] leading-[23px] text-[var(--color-primary)] placeholder-[var(--color-secondary)]/60 focus:outline-none resize-none max-h-40"
+          placeholder="Ask anything — news, weather, code, or a link..."
+          class="flex-1 min-w-0 bg-transparent px-3 sm:px-3.5 py-2 font-sans text-[15px] sm:text-[15.5px] leading-[22px] sm:leading-[23px] text-[var(--color-primary)] placeholder-[var(--color-secondary)]/60 focus:outline-none resize-none max-h-40"
           required
         ></textarea>
         

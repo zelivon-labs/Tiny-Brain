@@ -11,6 +11,7 @@ import {
   CATEGORY_RSS_FEEDS, detectNewsCategory,
   isFlowchartRequest, extractSafeUserUrl, formatPackageReleaseSummary, parsePubMedSummary, formatWorldBankSummary,
   selectEdgeModels, buildDeterministicLiveFallback, tryDeterministicInstantAnswer,
+  createEdgeAiSseStream, createSingleCompletionSseStream,
 } from "./worker_lib.js";
 import {
   detectSearchDomains, extractWeatherLocation, formatWeatherContext,
@@ -638,7 +639,8 @@ async function handleAIFallback(request, env) {
   }
 
   try {
-    const { prompt, user_name, history, bucket_name, simple_mode } = body;
+    const { prompt, user_name, history, bucket_name, simple_mode, stream } = body;
+    const wantStream = stream === true;
 
     if (!prompt || typeof prompt !== "string" || prompt.trim().length === 0) {
       return new Response(
@@ -796,6 +798,50 @@ async function handleAIFallback(request, env) {
       max_tokens: 2800,
       temperature: pickTemperature(codingAsk),
     };
+
+    if (wantStream) {
+      const sseHeaders = {
+        ...corsHeaders,
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+      };
+      const streamPayload = { ...payload, stream: true };
+      const toSseBody = (aiRes) =>
+        (aiRes && typeof aiRes.getReader === "function")
+          ? createEdgeAiSseStream(aiRes)
+          : createSingleCompletionSseStream(aiRes && aiRes.response ? aiRes.response : "");
+
+      let sseBody = null;
+      try {
+        sseBody = toSseBody(await env.AI.run(primaryModel, streamPayload));
+      } catch (primaryErr) {
+        console.warn("Primary streaming model failed, trying fallback model:", primaryErr);
+        try {
+          sseBody = toSseBody(await env.AI.run(fallbackModel, streamPayload));
+        } catch (fallbackErr) {
+          const deterministic = buildDeterministicLiveFallback({
+            weatherCtx,
+            currencyCtx,
+            releaseCtx,
+            statsCtx,
+            newsCtx,
+            researchCtx,
+            userPageCtx,
+            wikiCtx,
+          });
+          if (!deterministic) throw fallbackErr;
+          console.warn("Both models failed; streaming deterministic live fallback:", fallbackErr);
+          sseBody = createSingleCompletionSseStream(deterministic);
+        }
+      }
+
+      if (request && request.signal && typeof request.signal.addEventListener === "function") {
+        request.signal.addEventListener("abort", () => {
+          try { sseBody.cancel("client_aborted"); } catch (e) {}
+        }, { once: true });
+      }
+      return new Response(sseBody, { status: 200, headers: sseHeaders });
+    }
 
     try {
       const response = await env.AI.run(primaryModel, payload);

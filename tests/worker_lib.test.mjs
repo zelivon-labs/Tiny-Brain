@@ -8,6 +8,7 @@ import {
   detectFileRequest, fileRequestRule, simpleModeRule, FILE_ALWAYS_RULE,
   EDGE_MODELS, selectEdgeModels, buildDeterministicLiveFallback,
   evalSafeArithmetic, tryDeterministicInstantAnswer,
+  extractAiStreamToken, createEdgeAiSseStream, createSingleCompletionSseStream,
 } from "../worker_lib.js";
 
 // ---------------------------------------------------------------- file requests and simple mode
@@ -990,4 +991,89 @@ test("evalSafeArithmetic and tryDeterministicInstantAnswer solve math, units, an
   const body = await res.json();
   assert.ok(body.completion.includes("22.222222 °C") || body.completion.includes("22.22222"));
   assert.equal(aiCalls, 0);
+});
+
+// ---------------------------------------------------------------- Work 1: real-time SSE streaming
+test("extractAiStreamToken and createEdgeAiSseStream normalize split SSE chunks and clean output", async () => {
+  assert.equal(extractAiStreamToken('{"response":"Hello "}'), "Hello ");
+  assert.equal(extractAiStreamToken('{"choices":[{"delta":{"content":"World"}}]}'), "World");
+  assert.equal(extractAiStreamToken("[DONE]"), null);
+  assert.equal(extractAiStreamToken("{bad-json"), null);
+
+  const enc = new TextEncoder();
+  const upstream = new ReadableStream({
+    start(ctrl) {
+      ctrl.enqueue(enc.encode('data: {"respon'));
+      ctrl.enqueue(enc.encode('se":"Sure, here is it:\\nPhotosynthesis converts"}\n\ndata: {"response":" light."}\n\ndata: [DONE]\n\n'));
+      ctrl.close();
+    },
+  });
+  const sse = createEdgeAiSseStream(upstream);
+  const raw = await new Response(sse).text();
+  assert.ok(raw.includes('{"delta":"Sure, here is it:\\nPhotosynthesis converts"}'));
+  assert.ok(raw.includes('{"delta":" light."}'));
+  assert.ok(raw.includes('"done":true'));
+  assert.ok(raw.includes('"completion":"Photosynthesis converts light."'));
+  assert.ok(raw.includes("data: [DONE]"));
+});
+
+test("worker.js /ai-fallback streams SSE tokens, supports fallback, and serves streaming UI", async () => {
+  const { default: worker } = await import("../worker.js");
+  const prevFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("api.frankfurter.app")) {
+        return new Response(JSON.stringify({ amount: 250, base: "USD", date: "2026-12-25", rates: { INR: 21250 } }));
+      }
+      return new Response("{}", { status: 404 });
+    };
+    const enc = new TextEncoder();
+    let mode = "primary_ok";
+    const env = {
+      AI: {
+        run: async (model, input) => {
+          assert.equal(input.stream, true);
+          if (mode === "both_fail") throw new Error("quota exceeded @cf/internal");
+          if (mode === "primary_fail" && model.includes("8b")) throw new Error("8b overloaded");
+          return new ReadableStream({
+            start(ctrl) {
+              ctrl.enqueue(enc.encode('data: {"response":"Streamed "}\n\ndata: {"response":"answer."}\n\ndata: [DONE]\n\n'));
+              ctrl.close();
+            },
+          });
+        },
+      },
+      ASSETS: { fetch: async () => new Response("asset") },
+    };
+    const askStream = (prompt, ipSuffix) => worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
+      method: "POST",
+      headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": `10.13.0.${ipSuffix}` },
+      body: JSON.stringify({ prompt, stream: true }),
+    }), env);
+
+    const r1 = await askStream("capital of Odisha", 1);
+    assert.equal(r1.status, 200);
+    assert.ok((r1.headers.get("content-type") || "").includes("text/event-stream"));
+    const body1 = await r1.text();
+    assert.ok(body1.includes('"delta":"Streamed "') && body1.includes('"completion":"Streamed answer."'));
+
+    mode = "primary_fail";
+    const r2 = await askStream("capital of Bihar", 2);
+    assert.equal(r2.status, 200);
+    assert.ok((await r2.text()).includes('"completion":"Streamed answer."'));
+
+    mode = "both_fail";
+    const r3 = await askStream("250 usd to inr", 3);
+    assert.equal(r3.status, 200);
+    const body3 = await r3.text();
+    assert.ok(body3.includes("21,250 INR") && body3.includes('"done":true'));
+    assert.ok(!body3.includes("@cf"));
+
+    const fs = await import("node:fs");
+    const html = fs.readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+    assert.ok(html.includes("function fetchFallbackWithStreaming("));
+    assert.ok(html.includes("stream: true"));
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
 });

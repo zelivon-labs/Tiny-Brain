@@ -1684,6 +1684,57 @@
       return response;
     }
 
+    async function fetchFallbackWithStreaming(aiFallbackBody, onDelta, signal) {
+      const aiRes = await fetch(AI_FALLBACK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...aiFallbackBody, stream: true }),
+        signal,
+      });
+      if (aiRes.status === 429) return { rateLimited: true };
+      if (!aiRes.ok) return { ok: false };
+      const ct = (aiRes.headers.get("content-type") || "").toLowerCase();
+      if (!ct.includes("text/event-stream") || !aiRes.body || typeof aiRes.body.getReader !== "function") {
+        return { streamed: false, json: await aiRes.json() };
+      }
+      const reader = aiRes.body.getReader();
+      const dec = new TextDecoder();
+      let lineBuf = "";
+      let liveRaw = "";
+      let finalCompletion = "";
+      try {
+        while (true) {
+          const { value, done: streamDone } = await reader.read();
+          if (streamDone) break;
+          lineBuf += dec.decode(value, { stream: true });
+          const lines = lineBuf.split(/\r?\n/);
+          lineBuf = lines.pop() || "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("data:")) continue;
+            const payloadStr = trimmed.slice(5).trim();
+            if (payloadStr === "[DONE]") break;
+            try {
+              const ev = JSON.parse(payloadStr);
+              if (ev && typeof ev.delta === "string" && ev.delta) {
+                liveRaw += ev.delta;
+                if (typeof onDelta === "function") onDelta(liveRaw);
+              }
+              if (ev && ev.done && typeof ev.completion === "string") {
+                finalCompletion = ev.completion;
+              }
+            } catch (e) { /* ignore partial non-JSON frame */ }
+          }
+        }
+      } finally {
+        try { reader.releaseLock(); } catch (e) {}
+      }
+      return {
+        streamed: Boolean(liveRaw),
+        json: { completion: finalCompletion || liveRaw, source: "ai_fallback" },
+      };
+    }
+
     // Keep the newest answer scrolled into view (no source pill bar).
     function renderExtras(container, data) {
       if (!userScrolledUp) chatBox.scrollTop = chatBox.scrollHeight;
@@ -1838,8 +1889,9 @@
         if (!response.ok) throw new Error("The server could not answer that. Please try again.");
         let data = await response.json();
         if (runToken !== activeChatToken) return;
+        let didStreamLive = false;
 
-        // If the local engine could not answer, transparently call AI fallback
+        // If the local engine could not answer, transparently call AI fallback (with SSE streaming)
         if (data.source === "fallback") {
           const qLower = (data.resolved_prompt || prompt || "").toLowerCase();
           const searchLabel = /https?:\/\//i.test(qLower) ? "Reading link & organizing..."
@@ -1860,14 +1912,20 @@
               simple_mode: simpleMode === true,
             };
             if (auth && auth.name) aiFallbackBody.user_name = auth.name;
-            const aiRes = await fetch(AI_FALLBACK_URL, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(aiFallbackBody),
-              signal: activeAbortController.signal,
-            });
+            const streamRes = await fetchFallbackWithStreaming(
+              aiFallbackBody,
+              (liveText) => {
+                if (runToken !== activeChatToken) return;
+                didStreamLive = true;
+                textContainer.textContent = liveText;
+                aiMsgDiv.dataset.rawAnswer = liveText;
+                if (!userScrolledUp) chatBox.scrollTop = chatBox.scrollHeight;
+                updateScrollBottomBtn();
+              },
+              activeAbortController.signal
+            );
             if (runToken !== activeChatToken) return;
-            if (aiRes.status === 429) {
+            if (streamRes && streamRes.rateLimited) {
               data = {
                 completion: "You are sending too many requests right now. Please wait a minute before asking another question.",
                 source: "rate_limited",
@@ -1876,8 +1934,8 @@
                 matched_question: null,
                 tokens_generated: 0,
               };
-            } else if (aiRes.ok) {
-              const aiData = await aiRes.json();
+            } else if (streamRes && streamRes.json) {
+              const aiData = streamRes.json;
               if (aiData.completion && aiData.source === "ai_fallback") {
                 data = {
                   completion: aiData.completion,
@@ -1919,6 +1977,18 @@
           bucketResetFlags[activeBucketId] = false;
         }
         renderToolBadge(aiMsgDiv, data.tool_used);
+
+        if (didStreamLive) {
+          renderStoredAnswer(aiMsgDiv, text, data);
+          if (!inNamedBucket && getFreeChatsUsed() >= MAX_FREE_CHATS) {
+            appendMessage(
+              "assistant",
+              "You have completed your 5 free chats. To use our website, kindly make a bucket to chat with our system, and that is helpful to maintain the fluency of the system."
+            );
+          }
+          done();
+          return;
+        }
         textContainer.textContent = "";
 
         // Type the answer out part by part: prose and inline code character by character,

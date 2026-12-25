@@ -1112,3 +1112,108 @@ export function tryDeterministicInstantAnswer(prompt, nowDate = new Date()) {
 
   return null;
 }
+
+/** Extracts a text delta from a Cloudflare Workers AI or OpenAI-style SSE data JSON string. */
+export function extractAiStreamToken(dataJsonStr) {
+  const s = String(dataJsonStr || "").trim();
+  if (!s || s === "[DONE]") return null;
+  try {
+    const parsed = JSON.parse(s);
+    if (parsed && typeof parsed.response === "string") return parsed.response;
+    const choiceDelta = parsed && parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
+    if (choiceDelta && typeof choiceDelta.content === "string") return choiceDelta.content;
+  } catch (e) { /* ignore malformed partial JSON */ }
+  return null;
+}
+
+const EMPTY_AI_FALLBACK_MSG = "I could not generate a response for that question right now. Please try rephrasing it.";
+
+/** Emits a single clean completion frame as an SSE ReadableStream (used for instant/fallback paths). */
+export function createSingleCompletionSseStream(completionText) {
+  const enc = new TextEncoder();
+  const clean = cleanEdgeCompletion(completionText || "") || EMPTY_AI_FALLBACK_MSG;
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(enc.encode(`data: ${JSON.stringify({ done: true, completion: clean, source: "ai_fallback" })}\n\n`));
+      controller.enqueue(enc.encode("data: [DONE]\n\n"));
+      controller.close();
+    },
+  });
+}
+
+/**
+ * Wraps a raw Cloudflare Workers AI SSE ReadableStream into normalized delta events
+ * (`{"delta":"..."}`) followed by a final cleaned completion frame (`{"done":true,"completion":"..."}`).
+ */
+export function createEdgeAiSseStream(aiStream) {
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  let reader = null;
+  let cancelled = false;
+  let finalized = false;
+  let rawText = "";
+  let lineBuf = "";
+
+  const finalize = (controller) => {
+    if (finalized || cancelled) return;
+    finalized = true;
+    const finalText = cleanEdgeCompletion(rawText) || EMPTY_AI_FALLBACK_MSG;
+    controller.enqueue(enc.encode(`data: ${JSON.stringify({ done: true, completion: finalText, source: "ai_fallback" })}\n\n`));
+    controller.enqueue(enc.encode("data: [DONE]\n\n"));
+  };
+
+  const processLine = (line, controller) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) return;
+    const payload = trimmed.slice(5).trim();
+    if (payload === "[DONE]") {
+      finalize(controller);
+      return;
+    }
+    const token = extractAiStreamToken(payload);
+    if (token) {
+      rawText += token;
+      controller.enqueue(enc.encode(`data: ${JSON.stringify({ delta: token })}\n\n`));
+    }
+  };
+
+  return new ReadableStream({
+    async start(controller) {
+      try {
+        reader = aiStream.getReader();
+        while (!cancelled && !finalized) {
+          const { value, done } = await reader.read();
+          if (done) {
+            const tail = dec.decode();
+            if (tail) lineBuf += tail;
+            if (lineBuf.trim()) processLine(lineBuf, controller);
+            finalize(controller);
+            break;
+          }
+          lineBuf += dec.decode(value, { stream: true });
+          const lines = lineBuf.split(/\r?\n/);
+          lineBuf = lines.pop() || "";
+          for (const line of lines) {
+            processLine(line, controller);
+            if (finalized || cancelled) break;
+          }
+        }
+        if (!cancelled) {
+          try { controller.close(); } catch (e) {}
+        }
+      } catch (err) {
+        if (!cancelled) controller.error(err);
+      } finally {
+        if (reader) {
+          try { reader.releaseLock(); } catch (e) {}
+        }
+      }
+    },
+    async cancel(reason) {
+      cancelled = true;
+      if (reader) {
+        try { await reader.cancel(reason); } catch (e) {}
+      }
+    },
+  });
+}

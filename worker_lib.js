@@ -653,6 +653,7 @@ export function formatWorldBankSummary(json, metricLabel) {
 }
 
 import { isSafePublicUrl } from "./search_routers.js";
+import { lookupStudyPack } from "./study_pack.js";
 
 function expandAcronymsForSearch(text) {
   return String(text || "")
@@ -667,6 +668,13 @@ const FLOWCHART_ASK_RE = /\b(?:flow\s*chart|flowchart|mermaid|process\s+diagram|
 
 export function isFlowchartRequest(prompt) {
   return FLOWCHART_ASK_RE.test(String(prompt || ""));
+}
+
+const QUIZ_ASK_RE = /\b(?:quiz\s+me|mcq|mcqs|multiple\s+choice|practice\s+(?:quiz|questions?|mcqs?)|test\s+my\s+knowledge|mock\s+test|take\s+a\s+quiz|give\s+(?:me\s+)?a\s+quiz)\b/i;
+
+/** Returns true when the user explicitly requests practice MCQs or a quiz. */
+export function isQuizRequest(prompt) {
+  return QUIZ_ASK_RE.test(String(prompt || ""));
 }
 
 /** Extracts the first safe public http(s) URL mentioned by the user (if any), guarded via search_routers.js. */
@@ -1032,6 +1040,9 @@ export function evalSafeArithmetic(expr) {
 export function tryDeterministicInstantAnswer(prompt, nowDate = new Date()) {
   const raw = String(prompt || "").trim();
   if (!raw || raw.length > 140) return null;
+
+  const studyHit = lookupStudyPack(raw);
+  if (studyHit) return studyHit;
 
   // 1. IST Date / Time
   if (/^(?:what(?:'s|\s+is)\s+(?:the\s+)?(?:current\s+)?(?:date|time|day)(?:\s+(?:today|now|in\s+india))?|today'?s\s+date|current\s+(?:date|time)(?:\s+in\s+india)?)\s*\??$/i.test(raw)) {

@@ -9,8 +9,9 @@ import {
   EDGE_MODELS, selectEdgeModels, buildDeterministicLiveFallback,
   evalSafeArithmetic, tryDeterministicInstantAnswer,
   extractAiStreamToken, createEdgeAiSseStream, createSingleCompletionSseStream,
-  formatAttachedFileContext,
+  formatAttachedFileContext, isQuizRequest,
 } from "../worker_lib.js";
+import { PERIODIC_ELEMENT_COUNT, lookupStudyPack } from "../study_pack.js";
 
 // ---------------------------------------------------------------- file requests and simple mode
 test("file request detection: code files", () => {
@@ -665,7 +666,7 @@ test("category RSS routing, professional completion cleanup, and open-data forma
   assert.ok(html.includes('dataset.rawAnswer'));
   assert.ok(html.includes('Checking live weather...'));
   assert.ok(html.includes('tb-main flex-1 min-h-0 min-w-0 max-w-6xl'));
-  assert.ok(html.includes('/theme.css?v=14'));
+  assert.ok(html.includes('/theme.css?v=15'));
   assert.ok(html.includes('id="scroll-bottom-btn"'));
   assert.ok(html.includes('function cancelGeneration()'));
   assert.ok(html.includes('STOP_ICON_SVG'));
@@ -1136,4 +1137,69 @@ test("worker.js processes attached files via Coder/Flagship models and ships att
   assert.ok(html.includes('id="attach-btn"') && html.includes('id="file-attach-input"') && html.includes('id="attached-file-bar"'));
   assert.ok(html.includes("function readAttachmentFile("));
   assert.ok(css.includes(".tb-attach-chip") && css.includes(".tb-drag-over"));
+});
+
+// ---------------------------------------------------------------- Work 3: study pack, code preview, and quiz mode
+test("study_pack.js covers all 118 periodic elements, STEM formulas, and Indian civic info cleanly", () => {
+  assert.equal(PERIODIC_ELEMENT_COUNT, 118);
+
+  const au = lookupStudyPack("atomic number of Gold");
+  assert.ok(au && au.includes("Gold (Au)") && au.includes("#79") && au.includes("196.97"));
+
+  const og = lookupStudyPack("element 118");
+  assert.ok(og && og.includes("Oganesson (Og)") && og.includes("Noble Gas"));
+
+  const ohm = lookupStudyPack("ohm's law formula");
+  assert.ok(ohm && ohm.includes("V = I × R"));
+
+  const art21 = lookupStudyPack("Article 21");
+  assert.ok(art21 && art21.includes("Protection of life") && art21.includes("legislative.gov.in"));
+
+  const help = lookupStudyPack("indian emergency helplines");
+  assert.ok(help && help.includes("112") && help.includes("cybercrime.gov.in"));
+
+  // Conceptual prompts must still fall through to the LLM.
+  assert.equal(lookupStudyPack("explain carbon hybridization in detail"), null);
+});
+
+test("worker.js serves zero-LLM study pack answers, quiz mode rules, and interactive UI", async () => {
+  const { default: worker } = await import("../worker.js");
+  let aiCalls = 0;
+  let seenSys = "";
+  const env = {
+    AI: {
+      run: async (_m, input) => {
+        aiCalls++;
+        seenSys = input.messages[0].content;
+        return { response: "**Q1.** SI unit of force?\n- **A)** Joule\n- **B)** Newton\n**Answer:** B — SI unit is Newton." };
+      },
+    },
+    ASSETS: { fetch: async () => new Response("asset") },
+  };
+
+  const zeroLlmRes = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
+    method: "POST",
+    headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": "10.15.0.1" },
+    body: JSON.stringify({ prompt: "quadratic formula" }),
+  }), env);
+  assert.equal(zeroLlmRes.status, 200);
+  const zBody = await zeroLlmRes.json();
+  assert.ok(zBody.completion.includes("4ac"));
+  assert.equal(aiCalls, 0);
+
+  assert.equal(isQuizRequest("quiz me on Newton's laws"), true);
+  const quizRes = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
+    method: "POST",
+    headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": "10.15.0.2" },
+    body: JSON.stringify({ prompt: "quiz me on Newton's laws" }),
+  }), env);
+  assert.equal(quizRes.status, 200);
+  assert.ok(seenSys.includes("QUIZ MODE ON:"));
+
+  const fs = await import("node:fs");
+  const html = fs.readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../web/theme.css", import.meta.url), "utf8");
+  assert.ok(html.includes('sandbox", "allow-scripts"') && !html.includes("allow-same-origin"));
+  assert.ok(html.includes("function enhanceQuizzes(") && html.includes("function parseInteractiveQuiz("));
+  assert.ok(css.includes(".tb-preview-frame") && css.includes(".tb-quiz-card"));
 });

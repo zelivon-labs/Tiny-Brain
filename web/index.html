@@ -341,7 +341,7 @@
     .tb-auth-msg.ok { color: var(--color-primary); background: var(--color-muted-surface); }
   </style>
   <!-- Master theme (docs/DESIGN.md). Bump ?v= when theme.css changes. -->
-  <link rel="stylesheet" href="/theme.css?v=14">
+  <link rel="stylesheet" href="/theme.css?v=15">
 </head>
 <body class="tb-app h-screen flex flex-col overflow-hidden selection:bg-[var(--color-tertiary)]/20 selection:text-[var(--color-primary)]">
   
@@ -1425,11 +1425,15 @@
 
       const actions = document.createElement("div");
       actions.className = "tb-artifact-actions";
+      const canLivePreview = cleanLang === "html" || cleanLang === "htm" || cleanLang === "svg"
+        || (cleanLang === "xml" && /^\s*<svg\b/i.test(code));
+      const previewBtn = canLivePreview ? artifactButton("Preview", "", "Run safe sandboxed HTML/SVG preview") : null;
       const toggle = artifactButton("Show Code", "", "Show the full code");
       const copy = artifactButton("Copy Code", COPY_ICON, "Copy code");
       const dl = artifactButton("Download ." + ext, DOWNLOAD_ICON, "Download " + filename);
       copy.addEventListener("click", () => copyText(code, copy.querySelector(".tb-artifact-btn-label"), "Copy Code"));
       dl.addEventListener("click", () => downloadAs(code, filename, "text"));
+      if (previewBtn) actions.append(previewBtn);
       actions.append(toggle, copy, dl);
       head.append(name, actions);
 
@@ -1439,6 +1443,31 @@
       codeEl.textContent = code;
       pre.appendChild(codeEl);
       box.append(head, pre);
+
+      if (previewBtn) {
+        let previewWrap = null;
+        previewBtn.addEventListener("click", () => {
+          if (!previewWrap) {
+            previewWrap = document.createElement("div");
+            previewWrap.className = "tb-preview-wrap";
+            const frame = document.createElement("iframe");
+            frame.className = "tb-preview-frame";
+            frame.setAttribute("sandbox", "allow-scripts");
+            frame.setAttribute("title", `Live preview for ${filename}`);
+            const isSvg = cleanLang === "svg" || (cleanLang === "xml" && /^\s*<svg\b/i.test(code));
+            frame.srcdoc = isSvg
+              ? `<!doctype html><html><body style="margin:12px;display:flex;justify-content:center;align-items:center;min-height:140px;background:#fff;">${code}</body></html>`
+              : code;
+            previewWrap.appendChild(frame);
+            box.appendChild(previewWrap);
+            previewBtn.querySelector(".tb-artifact-btn-label").textContent = "Hide Preview";
+            return;
+          }
+          const nextHidden = !previewWrap.hidden;
+          previewWrap.hidden = nextHidden;
+          previewBtn.querySelector(".tb-artifact-btn-label").textContent = nextHidden ? "Preview" : "Hide Preview";
+        });
+      }
 
       // Compact preview by default; full code when expanded, or when the user asked to see it here.
       const lines = code.split("\n").length;
@@ -2959,6 +2988,107 @@
       });
     }
 
+    function parseInteractiveQuiz(rawText) {
+      const lines = String(rawText || "").split(/\r?\n/);
+      const items = [];
+      let cur = null;
+      const pushCur = () => {
+        if (cur && cur.options.length >= 2 && cur.answerKey && cur.options.some((o) => o.key === cur.answerKey)) {
+          items.push(cur);
+        }
+        cur = null;
+      };
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const qM = line.match(/^(?:\d+\.\s*)?(?:\*\*)?Q(\d+)[.:)]?(?:\*\*)?\s+(.+)$/i);
+        if (qM) {
+          pushCur();
+          cur = { num: qM[1], qText: qM[2].replace(/\*\*/g, "").trim(), options: [], answerKey: "", explanation: "" };
+          continue;
+        }
+        if (!cur) continue;
+        const optM = line.match(/^(?:[-*]\s*)?(?:\*\*)?([A-D])[).:]\s*(?:\*\*)?\s*(.+)$/i);
+        if (optM) {
+          cur.options.push({ key: optM[1].toUpperCase(), text: optM[2].replace(/\*\*/g, "").trim() });
+          continue;
+        }
+        const ansM = line.match(/^(?:\*\*)?Answer(?:\s+Key)?[:\s*]+([A-D])\b(?:\s*[—\-–:]\s*(.+))?$/i);
+        if (ansM) {
+          cur.answerKey = ansM[1].toUpperCase();
+          cur.explanation = (ansM[2] || "").replace(/\*\*/g, "").trim();
+          pushCur();
+        }
+      }
+      pushCur();
+      return items;
+    }
+
+    function enhanceQuizzes(root, rawText) {
+      if (!root || root.querySelector(".tb-quiz-suite")) return;
+      const items = parseInteractiveQuiz(rawText);
+      if (items.length < 2) return;
+      const suite = document.createElement("div");
+      suite.className = "tb-quiz-suite";
+      const scorebar = document.createElement("div");
+      scorebar.className = "tb-quiz-scorebar";
+      let answered = 0;
+      let correct = 0;
+      const syncScore = () => {
+        scorebar.textContent = `Practice Quiz · Answered: ${answered} / ${items.length} · Score: ${correct} / ${items.length}`;
+      };
+      syncScore();
+      suite.appendChild(scorebar);
+
+      items.forEach((item, idx) => {
+        const card = document.createElement("div");
+        card.className = "tb-quiz-card";
+        const qEl = document.createElement("div");
+        qEl.className = "tb-quiz-q";
+        qEl.textContent = `Q${idx + 1}. ${item.qText}`;
+        const optsEl = document.createElement("div");
+        optsEl.className = "tb-quiz-opts";
+        const expEl = document.createElement("div");
+        expEl.className = "tb-quiz-exp";
+        expEl.hidden = true;
+
+        const buttons = [];
+        item.options.forEach((opt) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tb-quiz-opt";
+          const kSpan = document.createElement("span");
+          kSpan.className = "tb-quiz-key";
+          kSpan.textContent = `${opt.key})`;
+          const tSpan = document.createElement("span");
+          tSpan.textContent = opt.text;
+          btn.append(kSpan, tSpan);
+          btn.addEventListener("click", () => {
+            if (card.dataset.done === "1") return;
+            card.dataset.done = "1";
+            answered++;
+            const isRight = opt.key === item.answerKey;
+            if (isRight) correct++;
+            buttons.forEach(({ b, key }) => {
+              b.disabled = true;
+              if (key === item.answerKey) b.classList.add("tb-quiz-correct");
+              else if (b === btn && !isRight) b.classList.add("tb-quiz-wrong");
+            });
+            expEl.textContent = `${isRight ? "Correct!" : `Correct answer: ${item.answerKey}.`}${item.explanation ? ` ${item.explanation}` : ""}`;
+            expEl.hidden = false;
+            syncScore();
+          });
+          buttons.push({ b: btn, key: opt.key });
+          optsEl.appendChild(btn);
+        });
+        card.append(qEl, optsEl, expEl);
+        suite.appendChild(card);
+      });
+
+      root.querySelectorAll(".markdown-content").forEach((el) => el.remove());
+      root.appendChild(suite);
+    }
+
     // Renders a stored answer instantly (no typing effect) with the same formatting as live answers.
     function renderStoredAnswer(msgDiv, text, data) {
       msgDiv.dataset.rawAnswer = text || "";
@@ -3007,6 +3137,7 @@
         textContainer.prepend(note);
       }
       enhanceTables(textContainer, askedPrompt);
+      enhanceQuizzes(textContainer, text);
       renderToolBadge(msgDiv, data && data.tool_used);
       renderCodePanel(extras, parts, askedPrompt);
       if (text && msgDiv.querySelector(".tb-msg-actions")) {

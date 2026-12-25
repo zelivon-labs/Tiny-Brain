@@ -341,7 +341,7 @@
     .tb-auth-msg.ok { color: var(--color-primary); background: var(--color-muted-surface); }
   </style>
   <!-- Master theme (docs/DESIGN.md). Bump ?v= when theme.css changes. -->
-  <link rel="stylesheet" href="/theme.css?v=13">
+  <link rel="stylesheet" href="/theme.css?v=14">
 </head>
 <body class="tb-app h-screen flex flex-col overflow-hidden selection:bg-[var(--color-tertiary)]/20 selection:text-[var(--color-primary)]">
   
@@ -481,7 +481,26 @@
         </button>
         <button id="autocorrect-hint" type="button" class="tb-autocorrect-hint" hidden title="Apply suggested spelling fix"></button>
       </div>
+      <div id="attached-file-bar" class="tb-attach-bar" hidden>
+        <div class="tb-attach-chip">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+          <span id="attached-file-name" class="tb-attach-name"></span>
+          <button type="button" id="attached-file-clear" class="tb-attach-clear" title="Remove attached file" aria-label="Remove attached file">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+      </div>
       <form id="chat-form" class="tb-composer relative flex items-end gap-1.5 bg-[var(--color-input-bg)] border border-[var(--color-border)] focus-within:border-[var(--color-primary)] rounded-[14px] p-2 transition shadow-[var(--color-card-shadow)]">
+        <input type="file" id="file-attach-input" hidden accept=".txt,.md,.py,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.json,.csv,.tsv,.sql,.xml,.yaml,.yml,.log,.c,.cpp,.h,.java,.go,.rs,.sh">
+        <button
+          type="button"
+          id="attach-btn"
+          title="Attach code, notes, CSV, or logs"
+          aria-label="Attach file"
+          class="tb-attach-btn text-[var(--color-secondary)] hover:text-[var(--color-primary)] hover:bg-[var(--color-muted-surface)] w-9 h-9 rounded-[10px] flex items-center justify-center transition shrink-0 mb-0.5 ml-0.5"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
         <textarea 
           id="prompt-input" 
           rows="1"
@@ -613,6 +632,74 @@
     const promptInput = document.getElementById("prompt-input");
     const sendBtn = document.getElementById("send-btn");
     const clearBtn = document.getElementById("clear-btn");
+    const attachBtn = document.getElementById("attach-btn");
+    const fileAttachInput = document.getElementById("file-attach-input");
+    const attachedFileBar = document.getElementById("attached-file-bar");
+    const attachedFileName = document.getElementById("attached-file-name");
+    const attachedFileClear = document.getElementById("attached-file-clear");
+    let pendingAttachment = null;
+
+    function setPendingAttachment(att) {
+      pendingAttachment = att && att.content ? att : null;
+      if (attachedFileBar && attachedFileName) {
+        if (pendingAttachment) {
+          attachedFileName.textContent = `${pendingAttachment.name} (${pendingAttachment.sizeLabel})`;
+          attachedFileBar.hidden = false;
+        } else {
+          attachedFileName.textContent = "";
+          attachedFileBar.hidden = true;
+        }
+      }
+      if (attachBtn) {
+        if (pendingAttachment) attachBtn.dataset.active = "true";
+        else delete attachBtn.dataset.active;
+      }
+      promptInput.required = !pendingAttachment;
+    }
+
+    async function readAttachmentFile(file) {
+      if (!file) return;
+      if (file.size > 100 * 1024) {
+        appendMessage("assistant", "Please attach a plain text, code, markdown, JSON, or CSV file up to 100 KB.");
+        return;
+      }
+      let text = "";
+      try { text = await file.text(); } catch (e) { text = ""; }
+      if (!text || /\u0000/.test(text.slice(0, 4096))) {
+        appendMessage("assistant", "Only plain text, code, notes, CSV, JSON, or log files are supported.");
+        return;
+      }
+      const cleaned = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
+      if (!cleaned) {
+        appendMessage("assistant", "The selected file appears empty.");
+        return;
+      }
+      const kb = file.size >= 1024 ? `${(file.size / 1024).toFixed(1)} KB` : `${file.size} B`;
+      setPendingAttachment({ name: file.name || "attached.txt", content: cleaned.slice(0, 8000), sizeLabel: kb });
+      promptInput.focus();
+    }
+
+    if (attachBtn && fileAttachInput) {
+      attachBtn.addEventListener("click", () => { if (!busy) fileAttachInput.click(); });
+      fileAttachInput.addEventListener("change", () => {
+        const file = fileAttachInput.files && fileAttachInput.files[0];
+        fileAttachInput.value = "";
+        if (file) readAttachmentFile(file);
+      });
+    }
+    if (attachedFileClear) {
+      attachedFileClear.addEventListener("click", () => setPendingAttachment(null));
+    }
+    if (chatForm) {
+      chatForm.addEventListener("dragover", (e) => { e.preventDefault(); chatForm.classList.add("tb-drag-over"); });
+      chatForm.addEventListener("dragleave", () => chatForm.classList.remove("tb-drag-over"));
+      chatForm.addEventListener("drop", (e) => {
+        e.preventDefault();
+        chatForm.classList.remove("tb-drag-over");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) readAttachmentFile(file);
+      });
+    }
     const scrollBottomBtn = document.getElementById("scroll-bottom-btn");
     let userScrolledUp = false;
     const updateScrollBottomBtn = () => {
@@ -1744,7 +1831,11 @@
     let lastSentAt = 0;
 
     async function sendMessage(prompt, opts) {
+      const currentAttachment = (opts && opts.attachment) || pendingAttachment;
       prompt = (prompt || "").trim();
+      if (!prompt && currentAttachment) {
+        prompt = "Analyze this attached file, explain clearly what it does, and highlight any bugs or key takeaways.";
+      }
       if (!prompt || busy) return;
       if (prompt.length > 1000) {
         appendMessage("assistant", "Message is too long (maximum 1,000 characters). Please shorten your question and try again.");
@@ -1827,8 +1918,10 @@
       activeAbortController = new AbortController();
       userScrolledUp = false;
       setComposerBusy(true, true);
+      setPendingAttachment(null);
 
-      appendMessage("user", prompt);
+      const userDisplayPrompt = currentAttachment ? `${prompt}\n[Attached: ${currentAttachment.name}]` : prompt;
+      appendMessage("user", userDisplayPrompt);
       promptInput.value = "";
       promptInput.style.height = "auto";
       hideAutocorrectHint();
@@ -1838,6 +1931,9 @@
 
       const aiMsgDiv = appendMessage("assistant", "");
       aiMsgDiv.dataset.userPrompt = prompt;
+      if (currentAttachment) {
+        aiMsgDiv.dataset.attachmentName = currentAttachment.name;
+      }
       if (correctedPrompt && correctedPrompt !== originalPrompt) {
         aiMsgDiv.dataset.originalPrompt = originalPrompt;
         aiMsgDiv.dataset.correctedPrompt = correctedPrompt;
@@ -1883,18 +1979,24 @@
       const activeB = buckets.find((b) => b.id === activeBucketId);
 
       try {
-        const response = await postGenerate(prompt, chatContext, activeAbortController.signal);
-        if (runToken !== activeChatToken) return;
-        if (response.status === 429) throw new Error("You are sending messages too quickly. Please wait a minute.");
-        if (!response.ok) throw new Error("The server could not answer that. Please try again.");
-        let data = await response.json();
-        if (runToken !== activeChatToken) return;
+        let data = null;
         let didStreamLive = false;
+        if (currentAttachment) {
+          data = { source: "fallback", resolved_prompt: prompt, suggestions: [] };
+        } else {
+          const response = await postGenerate(prompt, chatContext, activeAbortController.signal);
+          if (runToken !== activeChatToken) return;
+          if (response.status === 429) throw new Error("You are sending messages too quickly. Please wait a minute.");
+          if (!response.ok) throw new Error("The server could not answer that. Please try again.");
+          data = await response.json();
+          if (runToken !== activeChatToken) return;
+        }
 
-        // If the local engine could not answer, transparently call AI fallback (with SSE streaming)
+        // If the local engine could not answer (or a file is attached), call AI fallback (with SSE streaming)
         if (data.source === "fallback") {
           const qLower = (data.resolved_prompt || prompt || "").toLowerCase();
-          const searchLabel = /https?:\/\//i.test(qLower) ? "Reading link & organizing..."
+          const searchLabel = currentAttachment ? `Analyzing ${currentAttachment.name}...`
+            : /https?:\/\//i.test(qLower) ? "Reading link & organizing..."
             : /\b(?:weather|temperature|forecast|rain|aqi)\b/.test(qLower) ? "Checking live weather..."
             : /\b(?:usd|inr|eur|gbp|jpy|aed|exchange\s+rate|currency|convert)\b/.test(qLower) ? "Checking live exchange rates..."
             : /\b(?:news|headlines?|breaking|today)\b/.test(qLower) ? "Searching global & India news..."
@@ -1911,6 +2013,9 @@
               bucket_name: activeB ? activeB.name : "",
               simple_mode: simpleMode === true,
             };
+            if (currentAttachment) {
+              aiFallbackBody.attachment = { name: currentAttachment.name, content: currentAttachment.content };
+            }
             if (auth && auth.name) aiFallbackBody.user_name = auth.name;
             const streamRes = await fetchFallbackWithStreaming(
               aiFallbackBody,

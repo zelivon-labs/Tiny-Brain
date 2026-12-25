@@ -9,6 +9,7 @@ import {
   EDGE_MODELS, selectEdgeModels, buildDeterministicLiveFallback,
   evalSafeArithmetic, tryDeterministicInstantAnswer,
   extractAiStreamToken, createEdgeAiSseStream, createSingleCompletionSseStream,
+  formatAttachedFileContext,
 } from "../worker_lib.js";
 
 // ---------------------------------------------------------------- file requests and simple mode
@@ -664,7 +665,7 @@ test("category RSS routing, professional completion cleanup, and open-data forma
   assert.ok(html.includes('dataset.rawAnswer'));
   assert.ok(html.includes('Checking live weather...'));
   assert.ok(html.includes('tb-main flex-1 min-h-0 min-w-0 max-w-6xl'));
-  assert.ok(html.includes('/theme.css?v=13'));
+  assert.ok(html.includes('/theme.css?v=14'));
   assert.ok(html.includes('id="scroll-bottom-btn"'));
   assert.ok(html.includes('function cancelGeneration()'));
   assert.ok(html.includes('STOP_ICON_SVG'));
@@ -1076,4 +1077,63 @@ test("worker.js /ai-fallback streams SSE tokens, supports fallback, and serves s
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+// ---------------------------------------------------------------- Work 2: file attachment analyzer
+test("formatAttachedFileContext sanitizes, bounds size, and detects code extensions", () => {
+  assert.equal(formatAttachedFileContext(null), null);
+  assert.equal(formatAttachedFileContext({ name: "empty.txt", content: "   " }), null);
+
+  const py = formatAttachedFileContext({ name: "script\n.py", content: "print(1)\u0000\nprint(2)" });
+  assert.equal(py.name, "script.py");
+  assert.equal(py.isCode, true);
+  assert.equal(py.truncated, false);
+  assert.ok(py.promptBlock.includes("ATTACHED FILE (script.py"));
+  assert.ok(!py.promptBlock.includes("\u0000"));
+
+  const bigTxt = formatAttachedFileContext({ name: "notes.md", content: "A".repeat(9500) });
+  assert.equal(bigTxt.isCode, false);
+  assert.equal(bigTxt.charCount, 8000);
+  assert.equal(bigTxt.truncated, true);
+  assert.ok(bigTxt.promptBlock.includes("truncated"));
+
+  const flag = selectEdgeModels({ attachedFile: true, cleanPrompt: "summarize this" });
+  assert.equal(flag.primaryModel, EDGE_MODELS.FLAGSHIP);
+});
+
+test("worker.js processes attached files via Coder/Flagship models and ships attach UI", async () => {
+  const { default: worker } = await import("../worker.js");
+  let seenModel = "";
+  let seenSys = "";
+  let seenUser = "";
+  const env = {
+    AI: {
+      run: async (model, input) => {
+        seenModel = model;
+        seenSys = input.messages[0].content;
+        seenUser = input.messages[input.messages.length - 1].content;
+        return { response: "Line 2 divides without zero guard." };
+      },
+    },
+    ASSETS: { fetch: async () => new Response("asset") },
+  };
+  const res = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
+    method: "POST",
+    headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": "10.14.0.1" },
+    body: JSON.stringify({
+      prompt: "find any bug",
+      attachment: { name: "app.py", content: "def div(a, b):\n    return a / b" },
+    }),
+  }), env);
+  assert.equal(res.status, 200);
+  assert.equal(seenModel, EDGE_MODELS.CODER);
+  assert.ok(seenSys.includes('ATTACHED FILE ANALYSIS: The user uploaded "app.py"'));
+  assert.ok(seenUser.includes("ATTACHED FILE (app.py") && seenUser.includes("return a / b"));
+
+  const fs = await import("node:fs");
+  const html = fs.readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../web/theme.css", import.meta.url), "utf8");
+  assert.ok(html.includes('id="attach-btn"') && html.includes('id="file-attach-input"') && html.includes('id="attached-file-bar"'));
+  assert.ok(html.includes("function readAttachmentFile("));
+  assert.ok(css.includes(".tb-attach-chip") && css.includes(".tb-drag-over"));
 });

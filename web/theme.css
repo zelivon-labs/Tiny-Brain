@@ -399,13 +399,63 @@ body .tb-composer textarea {
   padding-bottom: 8px;
 }
 body .tb-composer textarea::placeholder { color: var(--color-muted); opacity: 1; }
+body .tb-attach-btn,
 body .tb-mic,
 body .tb-send {
   width: 38px;
   height: 38px;
   border-radius: var(--radius-full);
 }
+body .tb-attach-btn,
 body .tb-mic { color: var(--color-secondary); }
+body .tb-attach-btn[data-active="true"] {
+  color: var(--color-primary);
+  background: var(--color-muted-surface);
+}
+.tb-composer.tb-drag-over {
+  border-color: var(--color-primary) !important;
+  box-shadow: var(--color-card-shadow), 0 0 0 4px color-mix(in srgb, var(--color-primary) 12%, transparent) !important;
+}
+.tb-attach-bar {
+  display: flex;
+  align-items: center;
+  margin: 0 4px 8px;
+}
+.tb-attach-bar[hidden] { display: none; }
+.tb-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 8px 0 11px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+}
+.tb-attach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+.tb-attach-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  color: var(--color-secondary);
+}
+.tb-attach-clear:hover {
+  color: var(--color-primary);
+  background: var(--color-muted-surface);
+}
 body .tb-send {
   background: var(--color-primary);
   color: var(--color-neutral);
@@ -834,7 +884,7 @@ body .tb-send[data-mode="stop"]:hover {
     background: #ffffff !important;
     color: #111111 !important;
   }
-  .tb-header, #history-drawer, #history-overlay, .tb-bucket-bar, #chat-form,
+  .tb-header, #history-drawer, #history-overlay, .tb-bucket-bar, .tb-attach-bar, #chat-form,
   .tb-disclaimer, .tb-scroll-bottom-btn, .tb-msg-actions, .tb-table-bar,
   .tb-artifact-actions, .tb-modal-wrap, .tb-autocorrect-note {
     display: none !important;

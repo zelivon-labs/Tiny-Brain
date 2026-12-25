@@ -998,3 +998,88 @@ body .tb-send[data-mode="stop"]:hover {
   border: 1px solid var(--color-border);
 }
 .tb-quiz-exp[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- KaTeX math, JS/Python code runner, search & backup */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 2px;
+  max-width: 100%;
+}
+.tb-math-display {
+  margin: 8px 0;
+  overflow-x: auto;
+}
+.tb-run-output {
+  border-top: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-muted-surface) 75%, var(--color-neutral));
+  border-radius: 0 0 12px 12px;
+  padding: 10px 14px;
+}
+.tb-run-output[hidden] { display: none; }
+.tb-run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--color-secondary);
+  margin-bottom: 6px;
+}
+.tb-js-runner-frame {
+  display: block;
+  width: 100%;
+  height: 118px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: #0f172a;
+}
+.tb-py-output {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.tb-history-search-wrap {
+  padding: 0 12px 8px;
+}
+.tb-history-search {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  transition: border-color .15s var(--ease);
+}
+.tb-history-search::placeholder { color: var(--color-muted); }
+.tb-history-search:focus { outline: none; border-color: var(--color-border-strong); }
+.tb-history-bucket-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-muted-surface);
+  color: var(--color-secondary);
+  border: 1px solid var(--color-border);
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 0;
+}

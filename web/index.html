@@ -47,6 +47,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js" integrity="sha512-7Z9J3l1+EYfeaPKcGXu3MS/7T+w19WtKQY/n+xzmw4hZhJ9tyYmcUS+4QqAlzhicE5LAfMQSF3iFTK9bQdTxXg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js" integrity="sha512-SkmBfuA2hqjzEVpmnMt/LINrjop3GKWqsuLSSB3e7iBmYK7JuWw4ldmmxwD9mdm2IRTTi0OxSAfEGvgEi0i2Kw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script>
     // Prevent theme flash before DOM paints + compute global Color of the Day
     (function() {
@@ -341,7 +343,7 @@
     .tb-auth-msg.ok { color: var(--color-primary); background: var(--color-muted-surface); }
   </style>
   <!-- Master theme (docs/DESIGN.md). Bump ?v= when theme.css changes. -->
-  <link rel="stylesheet" href="/theme.css?v=16">
+  <link rel="stylesheet" href="/theme.css?v=17">
 </head>
 <body class="tb-app h-screen flex flex-col overflow-hidden selection:bg-[var(--color-tertiary)]/20 selection:text-[var(--color-primary)]">
   
@@ -433,15 +435,23 @@
         <span id="new-chat-btn-label" class="truncate">New Chat</span>
       </button>
     </div>
+    <div class="tb-history-search-wrap">
+      <input id="history-search-input" type="search" spellcheck="false" autocomplete="off" class="tb-history-search" placeholder="Search all chats... (Ctrl+K)" aria-label="Search saved chats and buckets">
+    </div>
     <ul id="history-list" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar px-2 pb-3 space-y-0.5"></ul>
-    <div class="px-3 py-2 border-t border-[var(--color-border)] flex items-center justify-between gap-2">
-      <button id="export-chat-btn" type="button" class="tb-link flex items-center gap-1.5 text-[12px] text-[var(--color-secondary)] hover:text-[var(--color-primary)]" title="Export this chat as a Markdown file">
-        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span>Export</span>
-      </button>
-      <button id="clear-data-btn" type="button" class="tb-link flex items-center gap-1.5 text-[12px] text-red-500 hover:text-red-700 dark:hover:text-red-400" title="Delete all chat history (account details remain safe)">
+    <div class="px-3 py-2 border-t border-[var(--color-border)] flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex items-center gap-2.5">
+        <button id="export-chat-btn" type="button" class="tb-link flex items-center gap-1 text-[12px] text-[var(--color-secondary)] hover:text-[var(--color-primary)]" title="Export this chat as a Markdown file">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Export .md</span>
+        </button>
+        <button id="backup-export-btn" type="button" class="tb-link text-[12px] text-[var(--color-secondary)] hover:text-[var(--color-primary)]" title="Download backup of all buckets and chats (.json)">Backup</button>
+        <button id="backup-import-btn" type="button" class="tb-link text-[12px] text-[var(--color-secondary)] hover:text-[var(--color-primary)]" title="Restore buckets and chats from a .json backup">Restore</button>
+        <input type="file" id="backup-import-input" accept=".json,application/json" hidden>
+      </div>
+      <button id="clear-data-btn" type="button" class="tb-link flex items-center gap-1 text-[12px] text-red-500 hover:text-red-700 dark:hover:text-red-400" title="Delete all chat history (account details remain safe)">
         <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-        <span>Clear All Chats</span>
+        <span>Clear All</span>
       </button>
     </div>
     <p id="history-note" class="px-4 py-2.5 border-t border-[var(--color-border)] text-[11px] font-sans text-[var(--color-secondary)]"></p>
@@ -1019,6 +1029,19 @@
         quoteBuf = [];
       };
 
+      const renderLatexHTML = (expr, displayMode) => {
+        const cleanExpr = String(expr || "").trim();
+        if (!cleanExpr) return "";
+        if (window.katex && typeof window.katex.renderToString === "function") {
+          try {
+            return window.katex.renderToString(cleanExpr, { displayMode: Boolean(displayMode), throwOnError: false, strict: false });
+          } catch (e) { /* fall back cleanly */ }
+        }
+        return displayMode
+          ? `<div class="tb-math-display"><code class="code-inline">${escapeHTML(cleanExpr)}</code></div>`
+          : `<code class="code-inline">${escapeHTML(cleanExpr)}</code>`;
+      };
+
       const formatInline = (raw, allowBareLinks = true) => {
         const slots = [];
         const WEB_HOST_RE = `(?:www\\.[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+|[a-zA-Z0-9-]{2,}(?:\\.[a-zA-Z0-9-]+)*\\.(?:gov\\.in|nic\\.in|ac\\.in|edu\\.in|org\\.in|res\\.in|co\\.in|co\\.uk|ac\\.uk|com|org|edu|gov|net|info|mil|dev|ai|app|in)|[a-zA-Z0-9-]+\\.(?:github\\.io|gitlab\\.io|pages\\.dev|workers\\.dev|onrender\\.com|vercel\\.app|netlify\\.app))`;
@@ -1032,9 +1055,22 @@
             : `<code class="code-inline">${escapeHTML(inner)}</code>`);
           return id;
         };
+        const holdMath = (expr, displayMode) => {
+          const id = `\x00TBC${slots.length}\x00`;
+          slots.push(renderLatexHTML(expr, displayMode));
+          return id;
+        };
         let s = String(raw || "")
           .replace(/``([\s\S]+?)``/g, (_, code) => holdCode(code))
           .replace(/`([^`\n]+)`/g, (_, code) => holdCode(code));
+        // Protect display & inline LaTeX spans before HTML escaping and Markdown emphasis rules.
+        s = s.replace(/\$\$([^\n]+?)\$\$/g, (_, expr) => holdMath(expr, true));
+        s = s.replace(/\\\(([^\n]+?)\\\)/g, (_, expr) => holdMath(expr, false));
+        s = s.replace(/(^|[^\\])\$(?!\s)([^\n$]+?)(?<!\s|\\)\$(?!\d)/g, (m, lead, inner) => {
+          if (inner.includes("\x00TBC")) return m;
+          if (/^\d[\d,.]*(?:\s+(?:to|and|or|for|per|in|is|at|of|from)\b|$)/i.test(inner.trim())) return m;
+          return lead + holdMath(inner, false);
+        });
         s = escapeHTML(s);
         // Safe Markdown links, angle-bracket autolinks, and bare URLs / official portals.
         // Finished <a ...>...</a> links stay in slots so emphasis rules or bare-URL matching cannot nest/split them.
@@ -1126,6 +1162,44 @@
             out.push('<div class="h-1.5"></div>');
           }
           continue;
+        }
+
+        // Display LaTeX math block ($$...$$ or \[...\], single-line or multi-line)
+        if (trimmed.startsWith("$$") || trimmed.startsWith("\\[")) {
+          const closeDelim = trimmed.startsWith("$$") ? "$$" : "\\]";
+          const afterOpen = trimmed.slice(2);
+          if (afterOpen.includes(closeDelim)) {
+            const endIdx = afterOpen.indexOf(closeDelim);
+            const expr = afterOpen.slice(0, endIdx).trim();
+            if (expr) {
+              closeLists(0);
+              out.push(`<div class="tb-math-display">${renderLatexHTML(expr, true)}</div>`);
+              const tail = afterOpen.slice(endIdx + 2).trim();
+              if (tail) out.push(`<p class="my-1.5 text-[15.5px] leading-[25.5px]">${formatInline(tail)}</p>`);
+              continue;
+            }
+          } else {
+            const mathLines = afterOpen ? [afterOpen] : [];
+            let j = i + 1;
+            let foundClose = false;
+            while (j < lines.length) {
+              const cand = lines[j];
+              const cIdx = cand.indexOf(closeDelim);
+              if (cIdx !== -1) {
+                mathLines.push(cand.slice(0, cIdx));
+                foundClose = true;
+                break;
+              }
+              mathLines.push(cand);
+              j++;
+            }
+            if (foundClose) {
+              closeLists(0);
+              out.push(`<div class="tb-math-display">${renderLatexHTML(mathLines.join("\n"), true)}</div>`);
+              i = j;
+              continue;
+            }
+          }
         }
 
         // Horizontal divider
@@ -1403,7 +1477,38 @@
       return card;
     }
 
-    // A fenced code block rendered as a file card: name, Show/Hide Code, Copy Code and Download.
+    let pyodideLoaderPromise = null;
+    function getPyodideInstance() {
+      if (window._tbPyodideReady) return Promise.resolve(window._tbPyodideReady);
+      if (pyodideLoaderPromise) return pyodideLoaderPromise;
+      pyodideLoaderPromise = new Promise((resolve, reject) => {
+        const finalize = () => {
+          if (typeof window.loadPyodide !== "function") {
+            pyodideLoaderPromise = null;
+            reject(new Error("Python runtime could not initialize."));
+            return;
+          }
+          window.loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/" })
+            .then((py) => { window._tbPyodideReady = py; resolve(py); })
+            .catch((err) => { pyodideLoaderPromise = null; reject(err); });
+        };
+        if (typeof window.loadPyodide === "function") { finalize(); return; }
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js";
+        s.crossOrigin = "anonymous";
+        s.onload = finalize;
+        s.onerror = () => { pyodideLoaderPromise = null; reject(new Error("Failed to load browser Python runtime.")); };
+        document.head.appendChild(s);
+      });
+      return pyodideLoaderPromise;
+    }
+
+    function buildSandboxedJsSrcdoc(jsCode) {
+      const safeCode = String(jsCode || "").replace(/<\/script/gi, "<\\/script");
+      return `<!doctype html><html><body style="margin:0;padding:8px 10px;background:#0f172a;color:#e2e8f0;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;"><pre id="out" style="margin:0;white-space:pre-wrap;word-break:break-word;"></pre><script>(function(){const o=document.getElementById('out');const fmt=(a)=>a.map(x=>typeof x==='object'&&x!==null?JSON.stringify(x,null,2):String(x)).join(' ');const add=(p,a)=>{o.textContent+=(p?p+': ':'')+fmt(Array.from(a))+'\\n';};console.log=(...a)=>add('',a);console.info=(...a)=>add('',a);console.warn=(...a)=>add('WARN',a);console.error=(...a)=>add('ERR',a);window.onerror=(m)=>add('ERR',[m]);try{${safeCode}}catch(e){add('ERR',[e&&e.message?e.message:String(e)]);}if(!o.textContent)o.textContent='(Ran cleanly with no console output.)';})();<\/script></body></html>`;
+    }
+
+    // A fenced code block rendered as a file card: name, Show/Hide Code, Copy Code, Run/Preview and Download.
     function makeCodeBlock(code, lang, opts) {
       const prompt = (opts && opts.prompt) || "";
       const cleanLang = (lang || "code").toLowerCase();
@@ -1427,13 +1532,19 @@
       actions.className = "tb-artifact-actions";
       const canLivePreview = cleanLang === "html" || cleanLang === "htm" || cleanLang === "svg"
         || (cleanLang === "xml" && /^\s*<svg\b/i.test(code));
+      const canRunJs = cleanLang === "javascript" || cleanLang === "js";
+      const canRunPy = cleanLang === "python" || cleanLang === "py";
       const previewBtn = canLivePreview ? artifactButton("Preview", "", "Run safe sandboxed HTML/SVG preview") : null;
+      const runJsBtn = canRunJs ? artifactButton("Run JS", "", "Execute JavaScript in isolated browser sandbox") : null;
+      const runPyBtn = canRunPy ? artifactButton("Run Python", "", "Execute Python in browser WebAssembly sandbox") : null;
       const toggle = artifactButton("Show Code", "", "Show the full code");
       const copy = artifactButton("Copy Code", COPY_ICON, "Copy code");
       const dl = artifactButton("Download ." + ext, DOWNLOAD_ICON, "Download " + filename);
       copy.addEventListener("click", () => copyText(code, copy.querySelector(".tb-artifact-btn-label"), "Copy Code"));
       dl.addEventListener("click", () => downloadAs(code, filename, "text"));
       if (previewBtn) actions.append(previewBtn);
+      if (runJsBtn) actions.append(runJsBtn);
+      if (runPyBtn) actions.append(runPyBtn);
       actions.append(toggle, copy, dl);
       head.append(name, actions);
 
@@ -1466,6 +1577,78 @@
           const nextHidden = !previewWrap.hidden;
           previewWrap.hidden = nextHidden;
           previewBtn.querySelector(".tb-artifact-btn-label").textContent = nextHidden ? "Preview" : "Hide Preview";
+        });
+      }
+
+      if (runJsBtn) {
+        let jsWrap = null;
+        runJsBtn.addEventListener("click", () => {
+          if (!jsWrap) {
+            jsWrap = document.createElement("div");
+            jsWrap.className = "tb-run-output";
+            const bar = document.createElement("div");
+            bar.className = "tb-run-head";
+            const lbl = document.createElement("span");
+            lbl.textContent = "JavaScript Sandbox Output";
+            const close = document.createElement("button");
+            close.type = "button";
+            close.className = "tb-link";
+            close.textContent = "Hide";
+            close.addEventListener("click", () => { jsWrap.hidden = true; });
+            bar.append(lbl, close);
+            const frame = document.createElement("iframe");
+            frame.className = "tb-js-runner-frame";
+            frame.setAttribute("sandbox", "allow-scripts");
+            frame.setAttribute("title", `JS output for ${filename}`);
+            jsWrap.append(bar, frame);
+            box.appendChild(jsWrap);
+          }
+          jsWrap.hidden = false;
+          jsWrap.querySelector("iframe").srcdoc = buildSandboxedJsSrcdoc(code);
+        });
+      }
+
+      if (runPyBtn) {
+        let pyWrap = null;
+        runPyBtn.addEventListener("click", async () => {
+          if (!pyWrap) {
+            pyWrap = document.createElement("div");
+            pyWrap.className = "tb-run-output";
+            const bar = document.createElement("div");
+            bar.className = "tb-run-head";
+            const lbl = document.createElement("span");
+            lbl.textContent = "Python Sandbox Output";
+            const close = document.createElement("button");
+            close.type = "button";
+            close.className = "tb-link";
+            close.textContent = "Hide";
+            close.addEventListener("click", () => { pyWrap.hidden = true; });
+            bar.append(lbl, close);
+            const outPre = document.createElement("pre");
+            outPre.className = "tb-py-output";
+            pyWrap.append(bar, outPre);
+            box.appendChild(pyWrap);
+          }
+          const outPre = pyWrap.querySelector(".tb-py-output");
+          const btnLbl = runPyBtn.querySelector(".tb-artifact-btn-label");
+          pyWrap.hidden = false;
+          runPyBtn.disabled = true;
+          btnLbl.textContent = "Running...";
+          outPre.textContent = window._tbPyodideReady ? "Running Python..." : "Loading browser Python runtime (first run only)...";
+          try {
+            const py = await getPyodideInstance();
+            let buf = "";
+            if (typeof py.setStdout === "function") py.setStdout({ batched: (line) => { buf += line + "\n"; } });
+            if (typeof py.setStderr === "function") py.setStderr({ batched: (line) => { buf += "ERR: " + line + "\n"; } });
+            const res = await py.runPythonAsync(code);
+            if (!buf && res !== undefined && res !== null) buf = String(res);
+            outPre.textContent = buf.trim() || "(Ran cleanly with no printed output.)";
+          } catch (err) {
+            outPre.textContent = "Error: " + (err && err.message ? err.message : String(err));
+          } finally {
+            runPyBtn.disabled = false;
+            btnLbl.textContent = "Run Python";
+          }
         });
       }
 
@@ -3203,25 +3386,90 @@
       return new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
     }
 
-    // ---------- Drawer ----------
+    // ---------- Drawer, Cross-Bucket Chat Search & JSON Backup ----------
     const historyBtn = document.getElementById("history-btn");
     const drawer = document.getElementById("history-drawer");
     const overlay = document.getElementById("history-overlay");
     const historyList = document.getElementById("history-list");
     const historyNote = document.getElementById("history-note");
+    const historySearchInput = document.getElementById("history-search-input");
+
+    function exportWorkspaceBackup() {
+      const payload = {
+        version: 1,
+        app: "Tiny Brains",
+        exportedAt: new Date().toISOString(),
+        activeBucketId,
+        freeChatsUsed: getFreeChatsUsed(),
+        buckets,
+        conversations,
+      };
+      const stamp = new Date().toISOString().slice(0, 10);
+      blobDownload(JSON.stringify(payload, null, 2), `tiny-brains-backup-${stamp}.json`, "application/json");
+    }
+
+    async function importWorkspaceBackup(file) {
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        alert("Backup file is too large (max 5 MB).");
+        return;
+      }
+      let parsed = null;
+      try { parsed = JSON.parse(await file.text()); } catch (e) { parsed = null; }
+      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.buckets) || !Array.isArray(parsed.conversations)) {
+        alert("Invalid Tiny Brains backup file.");
+        return;
+      }
+      const nextBuckets = parsed.buckets
+        .filter((b) => b && typeof b.id === "string" && typeof b.name === "string" && b.name.trim())
+        .slice(0, MAX_BUCKETS)
+        .map((b) => ({ id: b.id.slice(0, 64), name: b.name.trim().slice(0, 24), createdAt: Number(b.createdAt) || Date.now() }));
+      const nextConvs = parsed.conversations
+        .filter((c) => c && typeof c.id === "string" && Array.isArray(c.messages))
+        .slice(0, MAX_CONVERSATIONS);
+
+      buckets = nextBuckets;
+      conversations = nextConvs;
+      if (Number.isFinite(Number(parsed.freeChatsUsed))) {
+        freeChatsUsed = Math.max(0, Math.min(MAX_FREE_CHATS, Number(parsed.freeChatsUsed)));
+        writeJSON(freeChatsKey(), freeChatsUsed);
+      }
+      activeBucketId = nextBuckets.some((b) => b.id === parsed.activeBucketId)
+        ? parsed.activeBucketId
+        : (nextBuckets[0] ? nextBuckets[0].id : FREE_BUCKET_ID);
+      writeJSON(bucketsKey(), buckets);
+      persistConversations();
+      renderBuckets();
+      if (conversations.length) {
+        const match = conversations.find((c) => (c.bucketId || FREE_BUCKET_ID) === activeBucketId) || conversations[0];
+        openConversation(match.id);
+      } else {
+        startNewChat();
+      }
+      renderHistory();
+      appendMessage("assistant", `Restored ${buckets.length} bucket(s) and ${conversations.length} chat(s) from backup.`);
+    }
 
     function renderHistory() {
       historyList.innerHTML = "";
       const activeB = buckets.find((b) => b.id === activeBucketId);
       const isFree = !activeB;
       const targetBucket = activeB ? activeB.id : FREE_BUCKET_ID;
-      const bucketConvs = conversations.filter((c) => (c.bucketId || FREE_BUCKET_ID) === targetBucket);
+      const query = historySearchInput ? historySearchInput.value.trim().toLowerCase() : "";
+      const visibleConvs = query
+        ? conversations.filter((c) => {
+            if ((c.title || "").toLowerCase().includes(query)) return true;
+            return Array.isArray(c.messages) && c.messages.some((m) => String(m && m.text || "").toLowerCase().includes(query));
+          })
+        : conversations.filter((c) => (c.bucketId || FREE_BUCKET_ID) === targetBucket);
       const bTitle = activeB ? activeB.name : "Free Chats";
 
-      if (!bucketConvs.length) {
+      if (!visibleConvs.length) {
         const empty = document.createElement("li");
         empty.className = "px-3 py-6 text-center text-[13px] font-sans text-[var(--color-secondary)]";
-        if (isFree) {
+        if (query) {
+          empty.textContent = `No saved chats matching "${query}".`;
+        } else if (isFree) {
           const left = Math.max(0, MAX_FREE_CHATS - getFreeChatsUsed());
           empty.textContent = left > 0
             ? `You have ${left} of ${MAX_FREE_CHATS} free chats without a bucket. Ask any question or create a bucket above.`
@@ -3231,7 +3479,7 @@
         }
         historyList.appendChild(empty);
       }
-      bucketConvs.forEach((c) => {
+      visibleConvs.forEach((c) => {
         const li = document.createElement("li");
         li.className = "flex items-center gap-1";
         const btn = document.createElement("button");
@@ -3241,10 +3489,19 @@
         const title = document.createElement("span");
         title.className = "tb-history-title";
         title.textContent = c.title || "Untitled chat";
-        const date = document.createElement("span");
-        date.className = "tb-history-date";
-        date.textContent = relativeDate(c.updatedAt || c.createdAt || Date.now());
-        btn.append(title, date);
+        btn.appendChild(title);
+        if (query) {
+          const ownerBucket = buckets.find((b) => b.id === (c.bucketId || FREE_BUCKET_ID));
+          const bTag = document.createElement("span");
+          bTag.className = "tb-history-bucket-tag";
+          bTag.textContent = ownerBucket ? ownerBucket.name : "Free";
+          btn.appendChild(bTag);
+        } else {
+          const date = document.createElement("span");
+          date.className = "tb-history-date";
+          date.textContent = relativeDate(c.updatedAt || c.createdAt || Date.now());
+          btn.appendChild(date);
+        }
         btn.addEventListener("click", () => openConversation(c.id));
         const del = document.createElement("button");
         del.type = "button";
@@ -3256,7 +3513,9 @@
         li.append(btn, del);
         historyList.appendChild(li);
       });
-      if (isFree) {
+      if (query) {
+        historyNote.textContent = `Showing ${visibleConvs.length} match(es) across all buckets.`;
+      } else if (isFree) {
         const left = Math.max(0, MAX_FREE_CHATS - getFreeChatsUsed());
         historyNote.textContent = `Free mode: ${left}/${MAX_FREE_CHATS} free chats left • Create a bucket for unlimited organized chats.`;
       } else {
@@ -3264,6 +3523,9 @@
           ? `Bucket: ${bTitle} • Chats saved locally on this device.`
           : `Bucket: ${bTitle} • Sign in to save your chats on this device.`;
       }
+    }
+    if (historySearchInput) {
+      historySearchInput.addEventListener("input", () => renderHistory());
     }
 
     const desktopQuery = window.matchMedia("(min-width: 960px)");
@@ -3377,9 +3639,34 @@
         }
       });
     }
+    const backupExportBtn = document.getElementById("backup-export-btn");
+    const backupImportBtn = document.getElementById("backup-import-btn");
+    const backupImportInput = document.getElementById("backup-import-input");
+    if (backupExportBtn) backupExportBtn.addEventListener("click", exportWorkspaceBackup);
+    if (backupImportBtn && backupImportInput) {
+      backupImportBtn.addEventListener("click", () => backupImportInput.click());
+      backupImportInput.addEventListener("change", () => {
+        const f = backupImportInput.files && backupImportInput.files[0];
+        backupImportInput.value = "";
+        if (f) importWorkspaceBackup(f);
+      });
+    }
+
     document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openDrawer();
+        if (historySearchInput) {
+          historySearchInput.focus();
+          historySearchInput.select();
+        }
+        return;
+      }
       if (e.key !== "Escape") return;
-      if (!bucketModal.hidden) closeBucketModal();
+      if (historySearchInput && document.activeElement === historySearchInput && historySearchInput.value) {
+        historySearchInput.value = "";
+        renderHistory();
+      } else if (!bucketModal.hidden) closeBucketModal();
       else if (!authModal.hidden) closeAuth();
       else if (historyDrawer.classList.contains("open") && window.innerWidth < 960) closeDrawer();
       else if (busy) cancelGeneration();

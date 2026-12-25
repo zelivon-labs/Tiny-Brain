@@ -666,7 +666,7 @@ test("category RSS routing, professional completion cleanup, and open-data forma
   assert.ok(html.includes('dataset.rawAnswer'));
   assert.ok(html.includes('Checking live weather...'));
   assert.ok(html.includes('tb-main flex-1 min-h-0 min-w-0 max-w-6xl'));
-  assert.ok(html.includes('/theme.css?v=16'));
+  assert.ok(html.includes('/theme.css?v=17'));
   assert.ok(html.includes('id="scroll-bottom-btn"'));
   assert.ok(html.includes('function cancelGeneration()'));
   assert.ok(html.includes('STOP_ICON_SVG'));
@@ -1243,4 +1243,28 @@ test("worker.js enforces 413 payload bounds, 405 method guards, and CSP/HSTS hea
   assert.equal(assetRes.status, 200);
   assert.ok((assetRes.headers.get("Content-Security-Policy") || "").includes("frame-ancestors 'none'"));
   assert.ok((assetRes.headers.get("Strict-Transport-Security") || "").includes("max-age=31536000"));
+});
+
+// ---------------------------------------------------------------- KaTeX math, JS/Python runner, Chat Search & Backup
+test("web/index.html ships KaTeX math, sandboxed JS/Python runners, Ctrl+K chat search, and JSON backup", async () => {
+  const fs = await import("node:fs");
+  const html = fs.readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../web/theme.css", import.meta.url), "utf8");
+
+  // 1. KaTeX math + currency guard
+  assert.ok(html.includes("katex.min.css") && html.includes("katex.min.js"));
+  assert.ok(html.includes("renderLatexHTML") && html.includes("tb-math-display"));
+  assert.ok(css.includes(".katex-display") && css.includes(".tb-math-display"));
+
+  // 2. Sandboxed Run JS & lazy Pyodide Run Python (no allow-same-origin anywhere)
+  assert.ok(!html.includes("allow-same-origin"));
+  assert.ok(html.includes("function buildSandboxedJsSrcdoc(") && html.includes('artifactButton("Run JS"'));
+  assert.ok(html.includes("function getPyodideInstance(") && html.includes('artifactButton("Run Python"'));
+  assert.ok(css.includes(".tb-js-runner-frame") && css.includes(".tb-py-output"));
+
+  // 3. Cross-bucket chat search (Ctrl+K) & JSON Workspace Backup/Restore
+  assert.ok(html.includes('id="history-search-input"') && html.includes('key.toLowerCase() === "k"'));
+  assert.ok(html.includes('id="backup-export-btn"') && html.includes('id="backup-import-btn"'));
+  assert.ok(html.includes("function exportWorkspaceBackup(") && html.includes("async function importWorkspaceBackup("));
+  assert.ok(css.includes(".tb-history-search") && css.includes(".tb-history-bucket-tag"));
 });

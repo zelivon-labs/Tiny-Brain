@@ -141,7 +141,7 @@ ELEMENTS_BY_KEY.set("sulphur", ELEMENTS_BY_NUM.get(16));
 export const PERIODIC_ELEMENT_COUNT = ELEMENTS_BY_NUM.size;
 
 const ELEMENT_QUERY_PATTERNS = [
-  /^(?:what(?:'s|\s+is)\s+(?:the\s+)?)?(?:atomic\s+number|atomic\s+mass|atomic\s+weight|chemical\s+symbol|symbol|valency|group|category|properties)\s+(?:of|for)\s+(?:element\s+)?([A-Za-z]+|\d{1,3})\s*\??$/i,
+  /^(?:what(?:'s|\s+is|\s+are)\s+(?:the\s+)?)?(?:atomic\s+numbers?|atomic\s+mass(?:es)?|atomic\s+weights?|chemical\s+symbols?|symbols?|valenc(?:y|ies)|groups?|categor(?:y|ies)|properties)\s+(?:of|for)\s+(?:element\s+)?([A-Za-z]+|\d{1,3})\s*\??$/i,
   /^(?:what(?:'s|\s+is)\s+)?element\s+(?:number\s+|#\s*)?(\d{1,3}|[A-Za-z]+)\s*\??$/i,
   /^(?:periodic\s+table(?:\s+element)?|element\s+info)\s+(?:for\s+|of\s+|about\s+)?([A-Za-z]+|\d{1,3})\s*\??$/i,
 ];

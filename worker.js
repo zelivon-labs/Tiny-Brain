@@ -666,7 +666,7 @@ async function handleAIFallback(request, env) {
     const scope = countryScope(cleanPrompt);
     const userUrl = extractSafeUserUrl(cleanPrompt);
     const wantFlowchart = isFlowchartRequest(cleanPrompt);
-    if (!attachedCtx && !codingAsk && !wantFlowchart && !userUrl && priorTurns.length === 0) {
+    if (!attachedCtx && !codingAsk && !wantFlowchart && !userUrl) {
       const instantAnswer = tryDeterministicInstantAnswer(cleanPrompt);
       if (instantAnswer) {
         return new Response(

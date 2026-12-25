@@ -1180,11 +1180,23 @@ test("worker.js serves zero-LLM study pack answers, quiz mode rules, and interac
   const zeroLlmRes = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
     method: "POST",
     headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": "10.15.0.1" },
-    body: JSON.stringify({ prompt: "quadratic formula" }),
+    body: JSON.stringify({
+      prompt: "atomic numbers of Gold",
+      history: [{ role: "user", content: "explain Newton's laws" }, { role: "assistant", content: "F = ma." }],
+    }),
   }), env);
   assert.equal(zeroLlmRes.status, 200);
   const zBody = await zeroLlmRes.json();
-  assert.ok(zBody.completion.includes("4ac"));
+  assert.ok(zBody.completion.includes("Gold (Au)") && zBody.completion.includes("#79"));
+  assert.equal(aiCalls, 0);
+
+  const quadRes = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
+    method: "POST",
+    headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": "10.15.0.3" },
+    body: JSON.stringify({ prompt: "quadratic formula" }),
+  }), env);
+  assert.equal(quadRes.status, 200);
+  assert.ok((await quadRes.json()).completion.includes("4ac"));
   assert.equal(aiCalls, 0);
 
   assert.equal(isQuizRequest("quiz me on Newton's laws"), true);

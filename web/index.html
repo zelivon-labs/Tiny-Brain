@@ -341,7 +341,7 @@
     .tb-auth-msg.ok { color: var(--color-primary); background: var(--color-muted-surface); }
   </style>
   <!-- Master theme (docs/DESIGN.md). Bump ?v= when theme.css changes. -->
-  <link rel="stylesheet" href="/theme.css?v=15">
+  <link rel="stylesheet" href="/theme.css?v=16">
 </head>
 <body class="tb-app h-screen flex flex-col overflow-hidden selection:bg-[var(--color-tertiary)]/20 selection:text-[var(--color-primary)]">
   
@@ -433,7 +433,7 @@
         <span id="new-chat-btn-label" class="truncate">New Chat</span>
       </button>
     </div>
-    <ul id="history-list" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-2 pb-3 space-y-0.5"></ul>
+    <ul id="history-list" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar px-2 pb-3 space-y-0.5"></ul>
     <div class="px-3 py-2 border-t border-[var(--color-border)] flex items-center justify-between gap-2">
       <button id="export-chat-btn" type="button" class="tb-link flex items-center gap-1.5 text-[12px] text-[var(--color-secondary)] hover:text-[var(--color-primary)]" title="Export this chat as a Markdown file">
         <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>

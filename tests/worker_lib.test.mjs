@@ -666,7 +666,7 @@ test("category RSS routing, professional completion cleanup, and open-data forma
   assert.ok(html.includes('dataset.rawAnswer'));
   assert.ok(html.includes('Checking live weather...'));
   assert.ok(html.includes('tb-main flex-1 min-h-0 min-w-0 max-w-6xl'));
-  assert.ok(html.includes('/theme.css?v=15'));
+  assert.ok(html.includes('/theme.css?v=16'));
   assert.ok(html.includes('id="scroll-bottom-btn"'));
   assert.ok(html.includes('function cancelGeneration()'));
   assert.ok(html.includes('STOP_ICON_SVG'));
@@ -1214,4 +1214,33 @@ test("worker.js serves zero-LLM study pack answers, quiz mode rules, and interac
   assert.ok(html.includes('sandbox", "allow-scripts"') && !html.includes("allow-same-origin"));
   assert.ok(html.includes("function enhanceQuizzes(") && html.includes("function parseInteractiveQuiz("));
   assert.ok(css.includes(".tb-preview-frame") && css.includes(".tb-quiz-card"));
+});
+
+// ---------------------------------------------------------------- Security & Architecture Hardening
+test("worker.js enforces 413 payload bounds, 405 method guards, and CSP/HSTS headers", async () => {
+  const { default: worker } = await import("../worker.js");
+  const env = {
+    AI: { run: async () => ({ response: "OK" }) },
+    ASSETS: { fetch: async () => new Response("asset body", { status: 200, headers: { "Content-Type": "text/html" } }) },
+  };
+
+  // 413 oversized payload guard
+  const bigBody = JSON.stringify({ prompt: "hi", extra: "X".repeat(70000) });
+  const bigRes = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", {
+    method: "POST",
+    headers: { Origin: "https://tiny-brain.working-ai.workers.dev", "CF-Connecting-IP": "10.16.0.1" },
+    body: bigBody,
+  }), env);
+  assert.equal(bigRes.status, 413);
+
+  // 405 method not allowed on /ai-fallback
+  const getRes = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/ai-fallback", { method: "GET" }), env);
+  assert.equal(getRes.status, 405);
+  assert.equal(getRes.headers.get("Allow"), "POST, OPTIONS");
+
+  // CSP + HSTS headers on static asset proxy
+  const assetRes = await worker.fetch(new Request("https://tiny-brain.working-ai.workers.dev/robots.txt"), env);
+  assert.equal(assetRes.status, 200);
+  assert.ok((assetRes.headers.get("Content-Security-Policy") || "").includes("frame-ancestors 'none'"));
+  assert.ok((assetRes.headers.get("Strict-Transport-Security") || "").includes("max-age=31536000"));
 });

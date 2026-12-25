@@ -480,7 +480,7 @@ body .tb-disclaimer { font-size: 12px; color: var(--color-muted); margin-top: 8p
 .tb-drawer { background: var(--color-neutral); box-shadow: 0 0 0 1px var(--color-border), 0 24px 64px rgba(0, 0, 0, .14); }
 .tb-history-item { border-radius: var(--radius-md); font-size: 14px; padding: 8px 10px; }
 .tb-history-item[aria-current="true"] { background: var(--color-muted-surface); border-color: transparent; }
-.tb-bucket-list { display: flex; flex-direction: column; gap: 4px; max-height: 176px; overflow-y: auto; }
+.tb-bucket-list { display: flex; flex-direction: column; gap: 4px; max-height: 176px; overflow-y: auto; overflow-x: hidden; }
 .tb-bucket-row {
   width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px;
   border-radius: var(--radius-md); font-family: var(--font-sans); font-size: 13px; font-weight: 500;

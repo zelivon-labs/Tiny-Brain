@@ -102,19 +102,27 @@ function researchReferenceRule(items) {
 }
 const ipHits = new Map();
 
-function checkWorkerRateLimit(request) {
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+function allowIsolateWindow(hitsMap, key, limit, windowMs = 60000) {
   const now = Date.now();
-  if (ipHits.size > 2000) {
-    for (const [k, ts] of ipHits.entries()) {
-      if (!ts.length || now - ts[ts.length - 1] > 60000) ipHits.delete(k);
+  if (hitsMap.size > 2000) {
+    for (const [k, ts] of hitsMap.entries()) {
+      if (!ts.length || now - ts[ts.length - 1] > windowMs) hitsMap.delete(k);
+    }
+    while (hitsMap.size > 2000) {
+      const oldestKey = hitsMap.keys().next().value;
+      hitsMap.delete(oldestKey);
     }
   }
-  const list = (ipHits.get(ip) || []).filter((t) => now - t < 60000);
-  if (list.length >= AI_RATE_LIMIT) return false;
+  const list = (hitsMap.get(key) || []).filter((t) => now - t < windowMs);
+  if (list.length >= limit) return false;
   list.push(now);
-  ipHits.set(ip, list);
+  hitsMap.set(key, list);
   return true;
+}
+
+function checkWorkerRateLimit(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  return allowIsolateWindow(ipHits, ip, AI_RATE_LIMIT);
 }
 
 /**
@@ -141,13 +149,7 @@ let keepaliveInFlight = null;
 
 function keepaliveAllowed(request) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const now = Date.now();
-  if (keepaliveHits.size > 2000) keepaliveHits.clear();
-  const list = (keepaliveHits.get(ip) || []).filter((t) => now - t < 60000);
-  if (list.length >= KEEPALIVE_LIMIT) return false;
-  list.push(now);
-  keepaliveHits.set(ip, list);
-  return true;
+  return allowIsolateWindow(keepaliveHits, ip, KEEPALIVE_LIMIT);
 }
 
 function sharedPing(env) {
@@ -189,9 +191,15 @@ export default {
       });
     }
 
-    // Handle AI fallback endpoint (POST + OPTIONS preflight)
-    if (url.pathname === "/ai-fallback" && (request.method === "POST" || request.method === "OPTIONS")) {
-      return handleAIFallback(request, env);
+    // Handle AI fallback endpoint (POST + OPTIONS preflight, reject unsupported methods cleanly)
+    if (url.pathname === "/ai-fallback") {
+      if (request.method === "POST" || request.method === "OPTIONS") {
+        return handleAIFallback(request, env);
+      }
+      return new Response(JSON.stringify({ error: "Method not allowed." }), {
+        status: 405,
+        headers: { "Content-Type": "application/json", "Allow": "POST, OPTIONS", "X-Content-Type-Options": "nosniff" },
+      });
     }
 
     // Everything else: serve static assets from /web with security headers
@@ -200,6 +208,10 @@ export default {
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("X-Frame-Options", "DENY");
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    if (!headers.has("Content-Security-Policy")) {
+      headers.set("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+    }
     return new Response(assetRes.body, {
       status: assetRes.status,
       statusText: assetRes.statusText,
@@ -584,6 +596,8 @@ async function fetchWikipediaContexts(prompt, includeInfobox = false) {
   }
 }
 
+const MAX_FALLBACK_BODY_BYTES = 64 * 1024;
+
 async function handleAIFallback(request, env) {
   const origin = request.headers.get("Origin") || "";
   const allowedOrigin = ALLOWED_ORIGINS.has(origin) ? origin : "https://tiny-brain.working-ai.workers.dev";
@@ -592,6 +606,7 @@ async function handleAIFallback(request, env) {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
     "Vary": "Origin",
   };
 
@@ -621,9 +636,29 @@ async function handleAIFallback(request, env) {
     );
   }
 
+  // Reject oversized JSON payloads before parsing into memory.
+  const rawLenHeader = request.headers.get("Content-Length");
+  if (rawLenHeader !== null) {
+    const declared = Number(rawLenHeader);
+    if (!Number.isFinite(declared) || declared > MAX_FALLBACK_BODY_BYTES) {
+      return new Response(
+        JSON.stringify({ error: "Request body too large." }),
+        { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+  }
+  let rawBodyText = "";
+  try { rawBodyText = await request.text(); } catch (e) { rawBodyText = ""; }
+  if (new TextEncoder().encode(rawBodyText).length > MAX_FALLBACK_BODY_BYTES) {
+    return new Response(
+      JSON.stringify({ error: "Request body too large." }),
+      { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
   // A malformed body is the client's mistake (400), not a server failure (500).
   let body = null;
-  try { body = await request.json(); } catch (e) { body = null; }
+  try { body = JSON.parse(rawBodyText); } catch (e) { body = null; }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return new Response(
       JSON.stringify({ error: "Invalid JSON body." }),
